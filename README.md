@@ -38,16 +38,27 @@ Try replacing `0.03` with `'unknown'`. The decoder returns `kind: 'invalid-respo
 
 ## Install the generator in a project
 
-The generator requires Node.js 26.15.1 or newer. Download the versioned tarball from [GitHub Releases](https://github.com/rvitaliy/openapi-sdk-generator/releases) or build it locally with `mise run pack`. From the consuming project, install the archive as a development dependency.
+The generator requires Node.js 26.15.1 or newer. Install the [npm package](https://www.npmjs.com/package/@vitaliy.ryaboy/openapi-sdk-generator) as a development dependency. You can also inspect it on [npmx](https://npmx.dev/package/@vitaliy.ryaboy/openapi-sdk-generator).
 
 ```sh
-gh release download v0.1.0 --repo rvitaliy/openapi-sdk-generator --pattern '*.tgz'
-pnpm add -D ./vitaliy.ryaboy-openapi-sdk-generator-0.1.0.tgz
+pnpm add -D --save-exact @vitaliy.ryaboy/openapi-sdk-generator@0.1.0
 pnpm exec openapi-client --input ./openapi.yaml --output ./generated --package-name my-sdk
 pnpm exec openapi-client --input ./openapi.yaml --output ./generated --package-name my-sdk --check
 ```
 
-Keep the archive available to consumers of a local file dependency. Use the same options for generation and verification. Commit the ownership manifest `.openapi-client-files.json` alongside any checked-in generated files. The check fails for missing, changed or conflicting output and leaves the files untouched.
+Use the same options for generation and verification. Commit the ownership manifest `.openapi-client-files.json` alongside any checked-in generated files. The check fails for missing, changed or conflicting output and leaves the files untouched.
+
+### Install from an archive
+
+Download the versioned tarball and checksum from [GitHub Releases](https://github.com/rvitaliy/openapi-sdk-generator/releases) or build the tarball locally with `mise run pack`.
+
+```sh
+gh release download v0.1.0 --repo rvitaliy/openapi-sdk-generator --pattern '*.tgz' --pattern SHA256SUMS
+shasum -a 256 --check SHA256SUMS
+pnpm add -D ./vitaliy.ryaboy-openapi-sdk-generator-0.1.0.tgz
+```
+
+Keep the archive available to consumers of a local file dependency.
 
 ### ESM API
 
