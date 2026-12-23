@@ -6,6 +6,15 @@ import { appendFileSync, readFileSync } from 'node:fs';
 const packageName = '@vitaliy.ryaboy/openapi-sdk-generator';
 const registry = 'https://registry.npmjs.org/';
 const stable = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/u;
+const releaseFiles = [
+  'package/LICENSE',
+  'package/README.md',
+  'package/dist/generate.d.ts',
+  'package/dist/generate.js',
+  'package/dist/projection-runtime.ts',
+  'package/dist/runtime.ts',
+  'package/package.json',
+];
 
 export function verifyPackage(manifest: unknown, tag: string): string {
   assert.ok(manifest && typeof manifest === 'object');
@@ -21,6 +30,22 @@ export function verifyPackage(manifest: unknown, tag: string): string {
   });
   assert.ok(data.private === undefined || data.private === false);
   return version;
+}
+
+export function verifyArchive(archive: Buffer, tag: string): string {
+  const tar = (...args: string[]) =>
+    execFileSync('tar', args, { input: archive, encoding: 'utf8' });
+  const files = tar('-tzf', '-').replace(/\n$/u, '').split('\n');
+  assert.deepEqual(files.toSorted(), releaseFiles, 'Unexpected release archive contents');
+
+  // Read only the file type from verbose output. Owner, size and date columns vary by platform.
+  const entries = tar('-tvzf', '-').replace(/\n$/u, '').split('\n');
+  assert.ok(
+    entries.length === files.length && entries.every((entry) => entry.startsWith('-')),
+    'Release archive must contain only regular files',
+  );
+  verifyPackage(JSON.parse(tar('-xOzf', '-', 'package/package.json')), tag);
+  return createHash('sha256').update(archive).digest('hex');
 }
 
 export function publicationNeeded(candidate: string, versions: unknown): boolean {
@@ -57,11 +82,7 @@ if (import.meta.main) {
   const expectedTag = rehearsal ? 'v' + String(source.version) : tag!;
   const version = verifyPackage(source, expectedTag);
   const file = 'dist/vitaliy.ryaboy-openapi-sdk-generator-' + version + '.tgz';
-  const packed: unknown = JSON.parse(
-    execFileSync('tar', ['-xOzf', file, 'package/package.json'], { encoding: 'utf8' }),
-  );
-  verifyPackage(packed, expectedTag);
-  const digest = createHash('sha256').update(readFileSync(file)).digest('hex');
+  const digest = verifyArchive(readFileSync(file), expectedTag);
 
   const response = await fetch(registry + encodeURIComponent(packageName), {
     signal: AbortSignal.timeout(20000),

@@ -1,7 +1,7 @@
 {
   "name": "@vitaliy.ryaboy/openapi-sdk-generator",
-  "version": "0.1.0",
-  "description": "Generate typed Fetch clients from OpenAPI 3.1 and 3.2 with runtime response validation.",
+  "version": "0.2.0",
+  "description": "Generate typed TypeScript Fetch clients and Rust reqwest modules from OpenAPI 3.1 and 3.2.",
   "license": "MIT",
   "author": "Vitaliy Ryaboy",
   "repository": {
@@ -10,6 +10,13 @@
   },
   "type": "module",
   "packageManager": "pnpm@12.30.1",
+  "devEngines": {
+    "packageManager": {
+      "name": "pnpm",
+      "version": "12.30.1",
+      "onFail": "error"
+    }
+  },
   "engines": {
     "node": ">=26.15.1"
   },
@@ -29,40 +36,38 @@
     "dist/projection-runtime.ts"
   ],
   "scripts": {
-    "build": "node build-package.ts",
-    "check": "tsc --noEmit",
-    "fmt": "oxfmt --write .",
-    "fmt:check": "oxfmt --check .",
-    "lint": "oxlint --deny-warnings src scripts tests build-package.ts",
-    "spec:check": "openspec validate --all --strict --no-interactive",
-    "test": "node --test tests/*.test.ts",
-    "prepack": "pnpm run build",
-    "verify": "pnpm run fmt:check && pnpm run lint && pnpm run check && pnpm run spec:check && pnpm run test && pnpm run build"
+    "prepare": "node scripts/require-pnpm.ts",
+    "build": "node scripts/require-pnpm.ts && node build-package.ts",
+    "check": "node scripts/require-pnpm.ts && tsc --noEmit",
+    "test": "node scripts/require-pnpm.ts && node --test \"tests/**/*.test.ts\"",
+    "prepack": "node scripts/require-pnpm.ts && pnpm run build"
   },
   "dependencies": {
     "ajv": "8.20.0",
     "ajv-formats": "3.0.1",
     "esbuild": "0.28.2",
-    "typescript": "6.0.3",
+    "typescript": "7.1.2",
     "yaml": "2.9.1"
   },
   "devDependencies": {
-    "@fission-ai/openspec": "2.4.2",
     "@tanstack/react-query": "5.108.9",
     "@types/node": "26.6.12",
     "@types/react": "19.3.4",
     "msw": "3.0.13",
-    "oxfmt": "0.82.0",
-    "oxlint": "1.99.0",
     "react": "19.3.1"
   },
   "homepage": "https://github.com/rvitaliy/openapi-sdk-generator#readme",
+  "funding": {
+    "type": "github",
+    "url": "https://github.com/sponsors/rvitaliy"
+  },
   "bugs": {
     "url": "https://github.com/rvitaliy/openapi-sdk-generator/issues"
   },
   "keywords": [
     "openapi",
     "typescript",
+    "rust",
     "sdk",
     "codegen",
     "fetch",

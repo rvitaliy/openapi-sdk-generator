@@ -1,8 +1,8 @@
-# TypeScript SDK generation
+# SDK generation
 
 ## Purpose
 
-Generate reproducible Fetch clients for the supported subset of OpenAPI 3.1 and 3.2. Keep the generator and its output usable outside the repository.
+Generate reproducible TypeScript Fetch clients and Rust modules for the supported subset of OpenAPI 3.1 and 3.2. Keep the generator and its output usable outside the repository.
 
 ## Requirements
 
@@ -67,3 +67,60 @@ A stable GitHub release by the repository owner SHALL publish the verified packa
 - **WHEN** the owner runs the workflow manually on main
 - **THEN** the same build and packaging checks run in read-only mode
 - **AND** the publishing job is skipped
+
+#### Scenario: SDK-SCN-012 Verify workflow dependencies before building
+
+- **WHEN** CI or release verification starts
+- **THEN** the verification job checks the action lockfile against upstream references before running the build
+- **AND** an incomplete lockfile, a failed check or a warning blocks the build and any subsequent publication
+
+#### Scenario: SDK-SCN-015 Verify the final npm archive
+
+- **WHEN** a release or rehearsal packs the generator from the full checkout
+- **THEN** the workflow checks the exact archive before passing its digest to another job
+- **AND** only the manifest, README, license, executable, declarations and two runtime templates may appear, each exactly once as a regular file
+- **AND** a missing, repeated or unexpected entry blocks the handoff and publication
+
+#### Scenario: SDK-SCN-016 Confirm a public npm release
+
+- **WHEN** npm accepts a new stable release
+- **THEN** the confirmation job checks the anonymously downloaded archive against the tested digest and checks that npm lists SLSA provenance for that version
+- **AND** missing provenance fails confirmation without attempting to publish again
+
+### Requirement: SDK-REQ-005 Generate Rust modules
+
+The CLI and ESM API SHALL support TypeScript, Rust and combined generation. TypeScript SHALL remain the default. Rust modules SHALL use the same validated operations and protect owned files.
+
+#### Scenario: SDK-SCN-009 Build and decode a Rust request
+
+- **WHEN** a consumer selects the Rust target for supported GET and POST operations
+- **THEN** the generated module builds requests with typed inputs, headers, methods and paths
+- **AND** decoders reject an unexpected success status, invalid JSON or a missing required field
+
+#### Scenario: SDK-SCN-010 Select operations for an external transport
+
+- **WHEN** a consumer supplies explicit operations and header signatures for a transport it owns
+- **THEN** only those Rust endpoints and requested models are emitted
+- **AND** unsupported headers, conflicting models and incompatible lookup schemas fail before publication
+
+#### Scenario: SDK-SCN-011 Verify both outputs
+
+- **WHEN** both targets are selected
+- **THEN** the generator keeps separate manifests and rejects overlapping destinations
+- **AND** check mode detects drift in either target without writing files
+
+### Requirement: SDK-REQ-006 Isolate compiler work from generated clients
+
+The generator SHALL resolve validator dependencies by binding and emit declarations without requiring consumers of the generated Fetch client to install a compiler.
+
+#### Scenario: SDK-SCN-013 Resolve references by binding
+
+- **WHEN** a validator uses a shared helper and another function shadows its name or uses it as a property key
+- **THEN** only the validator referencing the shared binding imports the helper
+- **AND** schema literals and non-ASCII text are preserved
+
+#### Scenario: SDK-SCN-014 Emit declarations for a client
+
+- **WHEN** the generator builds an SDK package
+- **THEN** it emits declarations for the generated TypeScript modules
+- **AND** declaration errors identify the affected file and prevent publication of incomplete output
