@@ -38,7 +38,7 @@ Try replacing `0.03` with `'unknown'`. The decoder returns `kind: 'invalid-respo
 
 ## Rust and combined output
 
-The Rust target is available from this checkout. The registry examples below use 0.1.0, which supports TypeScript only. Run these commands at the repository root after setup.
+Version 0.2.0 adds Rust generation. Run these examples at the repository root after setup. In a project with the generator installed, use `pnpm exec openapi-client` in place of `mise exec -- node src/cli/main.ts`.
 
 ```sh
 mise run rust-example
@@ -72,7 +72,7 @@ The Rust profile supports static GET and required JSON POST operations with lowe
 The generator requires Node.js 26.15.1 or newer. Install the [npm package](https://www.npmjs.com/package/@vitaliy.ryaboy/openapi-sdk-generator) as a development dependency. You can also inspect it on [npmx](https://npmx.dev/package/@vitaliy.ryaboy/openapi-sdk-generator).
 
 ```sh
-pnpm add -D --save-exact @vitaliy.ryaboy/openapi-sdk-generator@0.1.0
+pnpm add -D --save-exact @vitaliy.ryaboy/openapi-sdk-generator@0.2.0
 pnpm exec openapi-client --input ./openapi.yaml --output ./generated --package-name my-sdk
 pnpm exec openapi-client --input ./openapi.yaml --output ./generated --package-name my-sdk --check
 ```
@@ -84,9 +84,9 @@ Use the same options for generation and verification. Commit the ownership manif
 Download the versioned tarball and checksum from [GitHub Releases](https://github.com/rvitaliy/openapi-sdk-generator/releases) or build the tarball locally with `mise run pack`.
 
 ```sh
-gh release download v0.1.0 --repo rvitaliy/openapi-sdk-generator --pattern '*.tgz' --pattern SHA256SUMS
+gh release download v0.2.0 --repo rvitaliy/openapi-sdk-generator --pattern '*.tgz' --pattern SHA256SUMS
 shasum -a 256 --check SHA256SUMS
-pnpm add -D ./vitaliy.ryaboy-openapi-sdk-generator-0.1.0.tgz
+pnpm add -D ./vitaliy.ryaboy-openapi-sdk-generator-0.2.0.tgz
 ```
 
 Keep the archive available to consumers of a local file dependency.
