@@ -1,0 +1,7 @@
+model = "gpt-6.3-astra"
+
+[agents]
+enabled = true
+default_subagent_model = "gpt-6.3-astra"
+# Fallback only. Choose the effort for each assignment as described in AGENTS.md.
+default_subagent_reasoning_effort = "medium"
