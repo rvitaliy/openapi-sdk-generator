@@ -2,6 +2,8 @@
 
 Start with the setup in the [README](README.md). Use the tool versions pinned in `mise.toml` and pnpm with the committed lockfile. Keep the public examples, tests, diagnostics and reports free of live endpoints, real API specifications, credentials and customer data.
 
+Use `mise run setup` for a frozen install. This checkout requires pnpm 12.30.1 to keep a single dependency graph. The manifest rejects other package managers during development. For tools that ignore `devEngines`, a repository script checks the calling manager during preparation and before build, check, test and pack. Keep installation hooks out of the published package so consumers can choose their own package manager.
+
 ## Source layout
 
 - `src/core/` reads and validates contracts, projects schemas and protects generated output.

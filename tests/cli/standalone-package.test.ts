@@ -31,7 +31,7 @@ void test('the packed generator exposes its ESM API and executable CLI to a stan
   const installed = join(modules, '@vitaliy.ryaboy', 'openapi-sdk-generator');
   const bin = join(modules, '.bin');
   await Promise.all([
-    mkdir(staging),
+    mkdir(join(staging, 'scripts'), { recursive: true }),
     mkdir(installed, { recursive: true }),
     mkdir(bin, { recursive: true }),
   ]);
@@ -39,8 +39,8 @@ void test('the packed generator exposes its ESM API and executable CLI to a stan
   // An isolated prepack cannot read stale dist or mutate the project during parallel checks.
   await Promise.all([
     cp(join(source, 'src'), join(staging, 'src'), { recursive: true }),
-    ...['build-package.ts', 'package.json', 'README.md', 'LICENSE'].map((file) =>
-      copyFile(join(source, file), join(staging, file)),
+    ...['build-package.ts', 'scripts/require-pnpm.ts', 'package.json', 'README.md', 'LICENSE'].map(
+      (file) => copyFile(join(source, file), join(staging, file)),
     ),
     symlink(sourceModules, join(staging, 'node_modules'), 'dir'),
   ]);
@@ -64,8 +64,12 @@ void test('the packed generator exposes its ESM API and executable CLI to a stan
     name: string;
     bin: { 'openapi-client': string };
     dependencies: Record<string, string>;
+    scripts: Record<string, string>;
   };
   assert.equal(manifest.name, '@vitaliy.ryaboy/openapi-sdk-generator');
+  for (const hook of ['preinstall', 'install', 'postinstall', 'prepare']) {
+    assert.equal(manifest.scripts[hook], undefined, hook);
+  }
   const cli = join(bin, 'openapi-client');
   // Resolve the dependencies already provisioned by the isolated tool's frozen install.
   await Promise.all([
