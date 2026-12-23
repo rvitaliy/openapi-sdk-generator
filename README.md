@@ -1,6 +1,7 @@
 # OpenAPI SDK Generator
 
 [![Verify](https://github.com/rvitaliy/openapi-sdk-generator/actions/workflows/ci.yml/badge.svg)](https://github.com/rvitaliy/openapi-sdk-generator/actions/workflows/ci.yml)
+[![npm version](https://img.shields.io/npm/v/@vitaliy.ryaboy/openapi-sdk-generator.svg)](https://www.npmjs.com/package/@vitaliy.ryaboy/openapi-sdk-generator)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/rvitaliy/openapi-sdk-generator/blob/main/LICENSE)
 
 Generate a TypeScript Fetch client, a Rust reqwest module or both from one OpenAPI 3.1 or 3.2 document. TypeScript remains the default. Each TypeScript operation has a checked call, a raw Fetch call and a decoder for a response you have already read. The checked call distinguishes a documented HTTP error from a response that breaks the contract.
