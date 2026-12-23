@@ -42,7 +42,7 @@ The generator requires Node.js 26.15.1 or newer. Download the versioned tarball 
 
 ```sh
 gh release download v0.1.0 --repo rvitaliy/openapi-sdk-generator --pattern '*.tgz'
-pnpm add -D ./rvitaliy-openapi-sdk-generator-0.1.0.tgz
+pnpm add -D ./vitaliy.ryaboy-openapi-sdk-generator-0.1.0.tgz
 pnpm exec openapi-client --input ./openapi.yaml --output ./generated --package-name my-sdk
 pnpm exec openapi-client --input ./openapi.yaml --output ./generated --package-name my-sdk --check
 ```
@@ -52,7 +52,7 @@ Keep the archive available to consumers of a local file dependency. Use the same
 ### ESM API
 
 ```ts
-import { generateClient } from '@rvitaliy/openapi-sdk-generator';
+import { generateClient } from '@vitaliy.ryaboy/openapi-sdk-generator';
 
 const operations = await generateClient({
   input: './openapi.yaml',

@@ -1,5 +1,5 @@
 {
-  "name": "@rvitaliy/openapi-sdk-generator",
+  "name": "@vitaliy.ryaboy/openapi-sdk-generator",
   "version": "0.1.0",
   "description": "Generate typed Fetch clients from OpenAPI 3.1 and 3.2 with runtime response validation.",
   "license": "MIT",

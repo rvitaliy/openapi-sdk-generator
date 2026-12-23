@@ -12,7 +12,7 @@ The generator SHALL expose an ESM API and a CLI that generate equivalent TypeScr
 
 #### Scenario: SDK-SCN-001 Install and run the tool
 
-- **WHEN** a consumer installs the packed generator and runs it against a supported contract
+- **WHEN** a consumer installs the packed `@vitaliy.ryaboy/openapi-sdk-generator` and runs it against a supported contract
 - **THEN** the CLI and the ESM API generate importable clients with equivalent response decoders
 - **AND** the client includes the runtime needed to call the service
 

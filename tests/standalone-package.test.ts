@@ -28,7 +28,7 @@ void test('the packed generator exposes its ESM API and executable CLI to a stan
   const staging = join(root, 'staging');
   const consumer = join(root, 'observatory');
   const modules = join(consumer, 'node_modules');
-  const installed = join(modules, '@rvitaliy', 'openapi-sdk-generator');
+  const installed = join(modules, '@vitaliy.ryaboy', 'openapi-sdk-generator');
   const bin = join(modules, '.bin');
   await Promise.all([
     mkdir(staging),
@@ -65,7 +65,7 @@ void test('the packed generator exposes its ESM API and executable CLI to a stan
     bin: { 'openapi-client': string };
     dependencies: Record<string, string>;
   };
-  assert.equal(manifest.name, '@rvitaliy/openapi-sdk-generator');
+  assert.equal(manifest.name, '@vitaliy.ryaboy/openapi-sdk-generator');
   const cli = join(bin, 'openapi-client');
   // Resolve the dependencies already provisioned by the isolated tool's frozen install.
   await Promise.all([
@@ -136,7 +136,7 @@ void test('the packed generator exposes its ESM API and executable CLI to a stan
       '--eval',
       `
         import assert from 'node:assert/strict';
-        import { generateClient } from '@rvitaliy/openapi-sdk-generator';
+        import { generateClient } from '@vitaliy.ryaboy/openapi-sdk-generator';
         import { decodeReadObservationResponse } from 'observatory-sdk/operations/readObservation';
         import { projectReadObservationResponse } from 'observatory-sdk/projections/readObservation';
 
