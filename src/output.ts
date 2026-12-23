@@ -18,7 +18,7 @@ type Files = Record<string, string>;
 type PublishOptions = { readonly check: boolean; readonly sourceOnly: boolean };
 const digest = (data: Uint8Array) => createHash('sha256').update(data).digest('hex');
 const generatedPath =
-  /^(?:(?:(?:raw|operations|projections)\/[a-z][A-Za-z0-9_$]*|(?:tanstack-query|msw)\/(?:[a-z][A-Za-z0-9_$]*|_shared)|index|guards|runtime|projection-runtime|schemas|types|operations)\.(?:[jt]s|d\.ts)|validators\/(?:_validate(?:[0-9]+|_[a-f0-9]{64})\.(?:mjs|d\.mts)|chunk-[A-Za-z0-9_-]+\.mjs)|package\.json)$/u;
+  /^(?:(?:(?:raw|operations|projections)\/[a-z][A-Za-z0-9_$]*|(?:tanstack-query|msw)\/(?:[a-z][A-Za-z0-9_$]*|_shared)|index|guards|runtime|projection-runtime|schemas|types|operations)\.(?:[jt]s|d\.ts)|validators\/(?:_validate(?:[0-9]+|_[a-f0-9]{64})\.(?:mjs|d\.mts)|chunk-[A-Za-z0-9_-]+\.mjs)|package\.json|mod\.rs)$/u;
 
 async function stat(path: string) {
   try {
@@ -124,6 +124,8 @@ async function publish(
     throw new Error(`Output directory must be empty or owned by this generator: ${root}`);
 
   const next = await enumerate(staging);
+  if (previous !== undefined && Object.hasOwn(previous, 'mod.rs') !== Object.hasOwn(next, 'mod.rs'))
+    throw new Error('Use separate output directories for Rust and TypeScript');
   const changed = [];
   for (const path of new Set([...Object.keys(previous ?? {}), ...Object.keys(next)])) {
     const actual = await fileHash(root, path);

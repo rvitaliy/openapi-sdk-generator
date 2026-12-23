@@ -2,6 +2,7 @@
 npm.package_manager = "pnpm"
 
 [tools]
+rust = "1.100.1"
 node = "26.15.1"
 pnpm = "12.30.1"
 actionlint = "1.7.12"
@@ -51,7 +52,12 @@ run = [
   "mise run spec-check",
   "mise run test",
   "mise run build",
+  "mise run rust-example",
 ]
+
+[tasks.rust-example]
+description = "Generate and exercise a standalone Rust consumer"
+run = "sh tests/rust-consumer/test.sh"
 
 [tasks.pack]
 description = "Build the installable tarball in the ignored dist directory"

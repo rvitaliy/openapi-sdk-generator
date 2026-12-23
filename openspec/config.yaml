@@ -2,6 +2,6 @@ schema: spec-driven
 
 context: |
   Write specifications in English. Use stable SDK-REQ and SDK-SCN identifiers.
-  This repository generates TypeScript Fetch clients from a supported OpenAPI subset.
+  This repository generates TypeScript Fetch clients and Rust modules from a supported OpenAPI subset.
   Cover both the generator and observable behavior in a standalone consumer.
   Use synthetic contracts and keep real service details out of examples and tests.

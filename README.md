@@ -3,11 +3,11 @@
 [![Verify](https://github.com/rvitaliy/openapi-sdk-generator/actions/workflows/ci.yml/badge.svg)](https://github.com/rvitaliy/openapi-sdk-generator/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/rvitaliy/openapi-sdk-generator/blob/main/LICENSE)
 
-Generate a typed TypeScript Fetch client from an OpenAPI 3.1 or 3.2 document. Each operation has a checked call, a raw Fetch call and a decoder for a response you have already read. The checked call distinguishes a documented HTTP error from a response that breaks the contract.
+Generate a TypeScript Fetch client, a Rust reqwest module or both from one OpenAPI 3.1 or 3.2 document. TypeScript remains the default. Each TypeScript operation has a checked call, a raw Fetch call and a decoder for a response you have already read. The checked call distinguishes a documented HTTP error from a response that breaks the contract.
 
 ## Try it locally
 
-Use [mise](https://mise.jdx.dev/) to install the pinned Node.js and pnpm versions and standalone tools (actionlint, OpenSpec, Oxfmt and Oxlint). Review `mise.toml` before trusting the checkout.
+Use [mise](https://mise.jdx.dev/) to install the pinned Node.js, pnpm and Rust versions and standalone tools (actionlint, OpenSpec, Oxfmt, Oxlint and the TypeScript compiler). Review `mise.toml` before trusting the checkout.
 
 ```sh
 gh repo clone rvitaliy/openapi-sdk-generator
@@ -35,6 +35,37 @@ if (result.kind === 'http' && result.status === 200) {
 ```
 
 Try replacing `0.03` with `'unknown'`. The decoder returns `kind: 'invalid-response'`. A documented empty 404 response instead returns `kind: 'http'` with status 404. Fetch failures and cancellations reject the promise.
+
+## Rust and combined output
+
+The Rust target is available from this checkout. The registry examples below use 0.1.0, which supports TypeScript only. Run these commands at the repository root after setup.
+
+```sh
+mise run rust-example
+mise exec -- node src/generate.ts generate --target rust --input examples/stations.yaml --output .local/api
+mise exec -- node src/generate.ts generate --target all --input examples/stations.yaml --output .local/both
+mise exec -- node src/generate.ts generate --target all --input examples/stations.yaml --output .local/both --check
+```
+
+`rust` writes `mod.rs` and a manifest in the output directory. `all` uses separate `typescript/` and `rust/` subdirectories. Repeat `--rust-operation <operationId>` to restrict Rust output while keeping every TypeScript operation. Generation defaults to all operations in the selected target. A Rust contract error is reported before either target is written. Each output directory has independent conflict detection and recovery. If a later write fails, resolve the conflict and rerun the command.
+
+Add the generated module to a crate with reqwest 0.13 (feature `json`), serde 1 (feature `derive`) and serde_json 1. See the [complete Rust example](tests/rust-consumer/stations.rs) and [input document](examples/stations.yaml). The request builders replace the path, query and fragment of the supplied base URL. Callers own network execution, authentication, TLS, timeouts, response size limits and media type checks. Decoders take an exact status and bytes, and reject malformed response shapes. Header values are marked sensitive.
+
+```rust
+mod api;
+
+fn example() -> Result<(), api::DecodeError> {
+    let client = reqwest::Client::new();
+    let base = reqwest::Url::parse("https://example.invalid/").unwrap();
+    let pending = api::get_stations(&client, &base);
+    let response = api::decode_get_stations(200, br#"{"name":"Valley","active":true}"#)?;
+    assert!(response.active);
+    drop(pending);
+    Ok(())
+}
+```
+
+The Rust profile supports static GET and required JSON POST operations with lower camel case operation IDs, string header parameters and explicit JSON success responses. Use inline closed objects with required lower camel case fields. Supported shapes include strings, booleans, integers bounded to i32, nested objects, string enums, nullable fields using `anyOf`, tagged unions and selected arrays. The Rust module checks transport shapes, not every JSON Schema constraint. Query and path parameters, recursive schemas, arbitrary maps, optional object fields and free-form numeric ranges are outside this profile.
 
 ## Install the generator in a project
 
@@ -74,18 +105,36 @@ const operations = await generateClient({
 console.log(operations);
 ```
 
+To select operations and set custom paths, use `target: 'all'` with `rust.output`. In this form `output` is the TypeScript directory itself.
+
+```ts
+await generateClient({
+  input: './examples/stations.yaml',
+  target: 'all',
+  output: './generated/web',
+  rust: {
+    output: './generated/api',
+    operations: { getStations: { response: 'Station' } },
+  },
+});
+```
+
+For an existing Rust transport, `rust.transport: 'external'` emits route constants for the parent module's `Endpoint` type. Select operations explicitly. Map each sorted, lower-case header signature to a type prefix with `headerSignatures` (for example `{ 'x-trace?': 'Trace' }` for one optional header). An adapter using headers supplies `RequestHeaders`, `Failure` and `sensitive_header`. In this mode `request` and `response` opt into DTOs, `names` renames nested models, `errorCodes` maps required error codes to HTTP statuses, and `lookupOf` or `absentLookupOf` checks the relationship with a paired operation. Most consumers should use the default reqwest transport.
+
 ### Options
 
-| Option                              | Effect                                                                                                                              |
-| ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| `--input` and `--output`            | Read a local YAML or JSON document and write to a dedicated SDK directory.                                                          |
-| `--package-name`                    | Name the generated private ESM package. Defaults to `generated-openapi-client`.                                                     |
-| `--source-only`                     | Emit TypeScript sources and validator modules for an existing build pipeline. Keep this directory exclusively for generated output. |
-| `--check`                           | Compare generated output with disk without updating it.                                                                             |
-| `--schema-guard Star`               | Export a runtime guard for the named schema component. Repeat for more components.                                                  |
-| `--parameter-guard getStar`         | Generate parameter validation for an operation.                                                                                     |
-| `--request-body-guard createStar`   | Generate body validation for an operation with a supported request schema.                                                          |
-| `--integrations tanstack-query,msw` | Add optional TanStack Query or Mock Service Worker modules. Supply the corresponding peer dependencies in the consuming app.        |
+| Option                                 | Effect                                                                                                                              |
+| -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `--target typescript`, `rust` or `all` | Choose the output languages. Defaults to TypeScript.                                                                                |
+| `--rust-operation getStations`         | Include the named operation in Rust. Repeat to select more operations.                                                              |
+| `--input` and `--output`               | Read a local YAML or JSON document and write to a dedicated SDK directory.                                                          |
+| `--package-name`                       | Name the generated private ESM package. Defaults to `generated-openapi-client`.                                                     |
+| `--source-only`                        | Emit TypeScript sources and validator modules for an existing build pipeline. Keep this directory exclusively for generated output. |
+| `--check`                              | Compare generated output with disk without updating it.                                                                             |
+| `--schema-guard Star`                  | Export a runtime guard for the named schema component. Repeat for more components.                                                  |
+| `--parameter-guard getStar`            | Generate parameter validation for an operation.                                                                                     |
+| `--request-body-guard createStar`      | Generate body validation for an operation with a supported request schema.                                                          |
+| `--integrations tanstack-query,msw`    | Add optional TanStack Query or Mock Service Worker modules. Supply the corresponding peer dependencies in the consuming app.        |
 
 ## Compatibility
 

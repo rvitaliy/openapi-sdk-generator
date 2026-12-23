@@ -1,0 +1,57 @@
+openapi: 3.1.0
+info:
+  title: Weather stations
+  version: 1.0.0
+paths:
+  /stations:
+    get:
+      operationId: getStations
+      responses:
+        '200':
+          description: The current station
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [name, active]
+                properties:
+                  name:
+                    type: string
+                  active:
+                    type: boolean
+    post:
+      operationId: createStation
+      parameters:
+        - name: X-Trace
+          in: header
+          required: false
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [name, active]
+              properties:
+                name:
+                  type: string
+                active:
+                  type: boolean
+      responses:
+        '201':
+          description: The newly created station
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [name, active]
+                properties:
+                  name:
+                    type: string
+                  active:
+                    type: boolean

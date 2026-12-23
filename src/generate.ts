@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 
 import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join, relative, resolve, sep } from 'node:path';
+import { renderRust } from './rust.ts';
 import { publishClient } from './output.ts';
 import { readStreamEvents, renderStreamDecoder } from './sse.ts';
 import { buildSdkPackage } from './package-sdk.ts';
@@ -43,7 +44,25 @@ import type {
   StatusResponse,
 } from './model.ts';
 
+export type RustOperation = {
+  readonly request?: string;
+  readonly response?: string;
+  readonly errorCodes?: string;
+  readonly lookupOf?: string;
+  readonly absentLookupOf?: string;
+  readonly names?: Readonly<Record<string, string>>;
+};
+
+export type RustOptions = {
+  readonly output?: string;
+  readonly operations?: Readonly<Record<string, RustOperation>>;
+  readonly transport?: 'reqwest' | 'external';
+  readonly headerSignatures?: Readonly<Record<string, string>>;
+};
+
 export type GenerateClientOptions = {
+  readonly target?: 'typescript' | 'rust' | 'all' | undefined;
+  readonly rust?: RustOptions | undefined;
   readonly input: string;
   readonly output: string;
   readonly check?: boolean | undefined;
@@ -1079,7 +1098,14 @@ function orderedDocument(
   return ordered;
 }
 
+function outputsOverlap(a: string, b: string): boolean {
+  const within = (path: string) => path !== '..' && !path.startsWith('..' + sep);
+  return within(relative(a, b)) || within(relative(b, a));
+}
+
 export async function generateClient({
+  target = 'typescript',
+  rust,
   input,
   output,
   check = false,
@@ -1096,6 +1122,28 @@ export async function generateClient({
     integrations.some((name) => ['tanstack-query', 'msw'].includes(name) === false) === true
   )
     throw new Error('Supported integrations are tanstack-query and msw');
+  if (!['typescript', 'rust', 'all'].includes(target))
+    throw new Error('Expected target typescript, rust or all');
+  if (target === 'typescript' && rust !== undefined)
+    throw new Error('Rust options require target rust or all');
+  if (
+    target === 'rust' &&
+    (sourceOnly ||
+      integrations.length ||
+      schemaGuards.length ||
+      parameterGuards.length ||
+      requestBodyGuards.length ||
+      discriminatedResponseProjectionOperations.length ||
+      packageName !== 'generated-openapi-client')
+  )
+    throw new Error('TypeScript options require target typescript or all');
+  if (target !== 'all' && rust?.output !== undefined)
+    throw new Error('A separate Rust output requires target all');
+  const tsDir =
+    target === 'all' && rust?.output === undefined ? join(output, 'typescript') : output;
+  const rustDir = target === 'all' ? (rust?.output ?? join(output, 'rust')) : output;
+  if (target === 'all' && outputsOverlap(tsDir, rustDir))
+    throw new Error('Rust and TypeScript require separate, non-overlapping output directories');
   const enabled = [...new Set(integrations)]
     .filter((name): name is Integration => name === 'tanstack-query' || name === 'msw')
     .sort();
@@ -1134,29 +1182,42 @@ export async function generateClient({
       throw new Error(`Unknown operation for discriminated response projection: ${id}`);
   }
   readSchemas(document, checkSchema, schemas);
-  await publishClient(output, { check, sourceOnly }, async (staging) => {
-    await writeClient(
-      document,
-      operations,
-      schemas,
-      schemaGuards,
-      requestBodyGuards,
-      parameterGuards,
-      discriminatedOperations,
-      staging,
+  const rustSource = target === 'typescript' ? undefined : renderRust(operations, rust ?? {});
+  if (target !== 'rust')
+    await publishClient(tsDir, { check, sourceOnly }, async (staging) => {
+      await writeClient(
+        document,
+        operations,
+        schemas,
+        schemaGuards,
+        requestBodyGuards,
+        parameterGuards,
+        discriminatedOperations,
+        staging,
+      );
+      if (enabled.length !== 0) {
+        const { writeIntegrations } = await import('./integrations.ts');
+        await writeIntegrations(staging, operations, enabled);
+      }
+      if (sourceOnly === false) await buildSdkPackage(staging, packageName, enabled);
+    });
+  if (rustSource !== undefined)
+    await publishClient(rustDir, { check, sourceOnly: true }, (staging) =>
+      writeFile(join(staging, 'mod.rs'), rustSource),
     );
-    if (enabled.length !== 0) {
-      const { writeIntegrations } = await import('./integrations.ts');
-      await writeIntegrations(staging, operations, enabled);
-    }
-    if (sourceOnly === false) await buildSdkPackage(staging, packageName, enabled);
-  });
-  return operations.length;
+  return target === 'rust' && rust?.operations !== undefined
+    ? Object.keys(rust.operations).length
+    : operations.length;
 }
 
 if (import.meta.main === true) {
+  const args = process.argv.slice(2);
+  if (args[0] === 'generate') args.shift();
   const { values } = parseArgs({
+    args,
     options: {
+      target: { type: 'string', default: 'typescript' },
+      'rust-operation': { type: 'string', multiple: true },
       input: { type: 'string' },
       output: { type: 'string' },
       'package-name': { type: 'string' },
@@ -1171,12 +1232,20 @@ if (import.meta.main === true) {
   });
   if (values.help === true) {
     console.log(
-      'Usage: openapi-client --input <openapi.yaml> --output <directory> [--package-name <name>] [--source-only] [--check] [--integrations tanstack-query,msw] [--schema-guard <component>] [--request-body-guard <operationId>] [--parameter-guard <operationId>]',
+      'Usage: openapi-client [generate] [--target typescript|rust|all] [--rust-operation <operationId>] --input <openapi.yaml> --output <directory> [--package-name <name>] [--source-only] [--check] [--integrations tanstack-query,msw] [--schema-guard <component>] [--request-body-guard <operationId>] [--parameter-guard <operationId>]',
     );
   } else {
     if (values.input === undefined || values.output === undefined)
       throw new Error('Both --input and --output are required');
+    const { target, 'rust-operation': selected } = values;
+    if (target !== 'typescript' && target !== 'rust' && target !== 'all')
+      throw new Error('Expected --target typescript, rust or all');
     const operations = await generateClient({
+      target,
+      rust:
+        selected === undefined
+          ? undefined
+          : { operations: Object.fromEntries(selected.map((id) => [id, {}])) },
       input: values.input,
       output: values.output,
       check: values.check,

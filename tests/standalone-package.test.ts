@@ -124,6 +124,53 @@ void test('the packed generator exposes its ESM API and executable CLI to a stan
   assert.match(generated.stdout, /^Generated 2 operations in /u);
   await run(cli, [...args, '--check'], { cwd: consumer });
 
+  // SDK-SCN-011. Install-time Rust support shares the CLI, API and ownership checks.
+  const combined = join(consumer, 'combined');
+  const both = [
+    'generate',
+    '--input',
+    input,
+    '--output',
+    combined,
+    '--target',
+    'all',
+    '--rust-operation',
+    'readObservation',
+  ];
+  await run(cli, both, { cwd: consumer });
+  await run(cli, [...both, '--check'], { cwd: consumer });
+  await generateClient({
+    input,
+    output: combined,
+    target: 'all',
+    rust: { operations: { readObservation: {} } },
+    check: true,
+  });
+  const rustSource = await readFile(join(combined, 'rust', 'mod.rs'), 'utf8');
+  assert.match(rustSource, /pub\(crate\) fn decode_read_observation/u);
+  assert.equal((await readdir(join(combined, 'typescript'))).includes('index.js'), true);
+  const pkg = JSON.parse(
+    await readFile(join(combined, 'typescript', 'package.json'), 'utf8'),
+  ) as Record<string, unknown>;
+  assert.equal(pkg.dependencies, undefined);
+  const onlyRust = join(consumer, 'only-rust');
+  await run(
+    cli,
+    [
+      '--input',
+      input,
+      '--output',
+      onlyRust,
+      '--target',
+      'rust',
+      '--rust-operation',
+      'readObservation',
+    ],
+    { cwd: consumer },
+  );
+  assert.equal(await readFile(join(onlyRust, 'mod.rs'), 'utf8'), rustSource);
+  assert.deepEqual((await readdir(onlyRust)).sort(), ['.openapi-client-files.json', 'mod.rs']);
+
   // SDK-SCN-005. The checkout and installed CLI resolve Ajv from different depths.
   const chunks = await readdir(join(output, 'validators'));
   assert.ok(chunks.some((file) => file.startsWith('chunk-')));
