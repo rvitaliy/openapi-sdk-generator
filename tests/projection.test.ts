@@ -6,8 +6,8 @@ import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
-import { generateClient } from '../src/generate.ts';
-import type { Schema, SchemaComponents } from '../src/model.ts';
+import { generateClient } from '../src/index.ts';
+import type { Schema, SchemaComponents } from '../src/core/model.ts';
 import type {
   CallOptions,
   Client,
@@ -15,7 +15,7 @@ import type {
   HttpResponse,
   InvalidResponse,
   OperationInput,
-} from '../src/runtime.ts';
+} from '../src/typescript/runtime.ts';
 
 type Save = (
   client: Client,

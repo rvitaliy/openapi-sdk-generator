@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createClient, execute, executeRaw, readResponseBytes } from '../src/runtime.ts';
+import { createClient, execute, executeRaw, readResponseBytes } from '../src/typescript/runtime.ts';
 
 const contract = {
   id: 'checkWire',

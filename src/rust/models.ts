@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from 'node:util';
-import type { Schema, SchemaObject } from './model.ts';
+import type { Schema, SchemaObject } from '../core/model.ts';
 
 export function object(schema: Schema | undefined, at: string): SchemaObject {
   if (schema === undefined || typeof schema === 'boolean')

@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from 'node:util';
-import type { Operation } from './model.ts';
-import { object, type rustModels, variantName } from './rust-models.ts';
+import type { Operation } from '../core/model.ts';
+import { object, type rustModels, variantName } from './models.ts';
 
 type Codes = Map<string, number>;
 

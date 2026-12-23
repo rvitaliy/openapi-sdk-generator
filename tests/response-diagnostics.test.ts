@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
-import { generateClient } from '../src/generate.ts';
+import { generateClient } from '../src/index.ts';
 import type {
   Client,
   createClient,
@@ -12,7 +12,7 @@ import type {
   InvalidResponse,
   ResponseDecodeOptions,
   ResponseInput,
-} from '../src/runtime.ts';
+} from '../src/typescript/runtime.ts';
 
 void test('shared response validators report only the current operation and safe schema metadata on opt-in', async (context) => {
   const directory = await mkdtemp(join(tmpdir(), 'openapi-response-diagnostics-'));

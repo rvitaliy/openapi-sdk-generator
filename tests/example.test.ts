@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
-import { generateClient } from '../src/generate.ts';
+import { generateClient } from '../src/index.ts';
 
 // SDK-SCN-004
 void test('the quickstart client handles the documented outcomes and rejects malformed data', async (t) => {

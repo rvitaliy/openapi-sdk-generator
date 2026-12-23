@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { Operation } from '../src/model.ts';
-import { rustErrors } from '../src/rust-errors.ts';
-import { rustModels } from '../src/rust-models.ts';
+import type { Operation } from '../src/core/model.ts';
+import { rustErrors } from '../src/rust/errors.ts';
+import { rustModels } from '../src/rust/models.ts';
 
 function operation(id: string, codes: Record<string, readonly string[]>): Operation {
   return {
@@ -15,7 +15,7 @@ function operation(id: string, codes: Record<string, readonly string[]>): Operat
       representations: [
         {
           mediaType: 'application/json',
-          bodyType: 'unknown',
+          kind: 'json',
           validation: {
             pointer: '#',
             schema: {

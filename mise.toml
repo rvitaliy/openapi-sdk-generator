@@ -66,6 +66,6 @@ run = "pnpm pack --pack-destination dist"
 [tasks.example]
 description = "Generate and verify the included sample client"
 run = [
-  "node src/generate.ts --input examples/observatory.yaml --output .local/observatory-sdk --package-name observatory-sdk",
-  "node src/generate.ts --input examples/observatory.yaml --output .local/observatory-sdk --package-name observatory-sdk --check",
+  "node src/cli/main.ts --input examples/observatory.yaml --output .local/observatory-sdk --package-name observatory-sdk",
+  "node src/cli/main.ts --input examples/observatory.yaml --output .local/observatory-sdk --package-name observatory-sdk --check",
 ]

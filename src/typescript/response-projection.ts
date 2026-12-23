@@ -1,5 +1,5 @@
-import type { Operation, Schema, SchemaComponents, SchemaObject } from './model.ts';
-import { componentReference } from './profile.ts';
+import type { Operation, Schema, SchemaComponents, SchemaObject } from '../core/model.ts';
+import { componentReference } from '../core/profile.ts';
 import type { ProjectionBranch, ProjectionNode, ProjectionPlan } from './projection-runtime.ts';
 
 const annotations = new Set([

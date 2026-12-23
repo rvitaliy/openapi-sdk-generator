@@ -1,11 +1,10 @@
-import type { Schema, SchemaComponents, SchemaObject, SchemaType } from './model.ts';
-import { projectSchema } from './schema-projection.ts';
+import type { Schema, SchemaComponents, SchemaObject, SchemaType } from '../core/model.ts';
+import { projectSchema } from '../core/schema-projection.ts';
 
 type Projection = {
   readonly name: 'Schemas' | 'RequestSchemas';
   readonly components: SchemaComponents;
 };
-export { projectResponseDocument, projectSchema } from './schema-projection.ts';
 
 function union(types: readonly string[]): string {
   const distinct = [...new Set(types)].filter((type) => type !== 'never');

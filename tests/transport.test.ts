@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
-import { generateClient } from '../src/generate.ts';
+import { generateClient } from '../src/index.ts';
 import type {
   CallOptions,
   Client,
@@ -12,7 +12,7 @@ import type {
   HttpResponse,
   InvalidResponse,
   OperationInput,
-} from '../src/runtime.ts';
+} from '../src/typescript/runtime.ts';
 
 type Operation<T> = (client: Client, input: OperationInput, options?: CallOptions) => Promise<T>;
 type Checked = Operation<HttpResponse | InvalidResponse>;

@@ -2,6 +2,14 @@
 
 Start with the setup in the [README](README.md). Use the tool versions pinned in `mise.toml` and pnpm with the committed lockfile. Keep the public examples, tests, diagnostics and reports free of live endpoints, real API specifications, credentials and customer data.
 
+## Source layout
+
+- `src/core/` reads and validates contracts, projects schemas and protects generated output.
+- `src/typescript/` emits Fetch modules, response types, validators and optional integrations.
+- `src/rust/` emits reqwest requests, models, typed headers and error mappings.
+- `src/cli/` parses command-line arguments and calls the same `generateClient` API as ESM consumers.
+- `src/index.ts` exposes the public options and coordinates both targets. The core imports neither renderer.
+
 ## Making a change
 
 1. Read the [current behavior](openspec/specs/sdk-generator/spec.md) and relevant tests. For observable changes, describe the scenario first and keep its identifier stable. Add an OpenSpec proposal for larger changes.

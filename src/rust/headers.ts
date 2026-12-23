@@ -1,5 +1,5 @@
-import type { Operation } from './model.ts';
-import { rustIdentifier } from './rust-models.ts';
+import type { Operation } from '../core/model.ts';
+import { rustIdentifier } from './models.ts';
 
 export function headerKeys({ id, parameters }: Operation) {
   const keys = parameters

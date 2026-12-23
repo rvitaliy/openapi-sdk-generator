@@ -3,7 +3,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
-import { generateClient } from '../src/generate.ts';
+import { generateClient } from '../src/index.ts';
 
 async function workspace(t: TestContext) {
   const root = await mkdtemp(join(tmpdir(), 'openapi-rust-'));

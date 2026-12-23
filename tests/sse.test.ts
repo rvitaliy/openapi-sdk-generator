@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { pathToFileURL } from 'node:url';
-import { generateClient } from '../src/generate.ts';
+import { generateClient } from '../src/index.ts';
 
 const variant = (event: string, schema: string) => ({
   type: 'object',

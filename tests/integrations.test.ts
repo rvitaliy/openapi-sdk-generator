@@ -9,7 +9,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import { setupServer } from 'msw/node';
 import type { HttpHandler } from 'msw/http';
-import { generateClient } from '../src/generate.ts';
+import { generateClient } from '../src/index.ts';
 import type {
   CallOptions,
   Client,
@@ -17,7 +17,7 @@ import type {
   HttpResponse,
   InvalidResponse,
   OperationInput,
-} from '../src/runtime.ts';
+} from '../src/typescript/runtime.ts';
 
 type CheckedResult<Body = unknown> = HttpResponse<string, Body> | InvalidResponse;
 type Checked<Body = unknown> = (

@@ -7,9 +7,9 @@ import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
 import ts from 'typescript';
-import { generateClient } from '../src/generate.ts';
-import { publishClient } from '../src/output.ts';
-import { createValidatorRegistry } from '../src/validators.ts';
+import { generateClient } from '../src/index.ts';
+import { publishClient } from '../src/core/output.ts';
+import { createValidatorRegistry } from '../src/typescript/validators.ts';
 import type {
   Client,
   createClient as createSdkClient,
@@ -17,7 +17,7 @@ import type {
   InvalidResponse,
   ResponseDecodeOptions,
   ResponseInput,
-} from '../src/runtime.ts';
+} from '../src/typescript/runtime.ts';
 
 type Read = (client: Client) => Promise<HttpResponse | InvalidResponse>;
 type Decode = (

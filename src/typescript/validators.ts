@@ -8,8 +8,8 @@ import standalone from 'ajv/dist/standalone/index.js';
 import addFormats from 'ajv-formats';
 import { build, transform } from 'esbuild';
 import { cleanValidatorBundle, splitValidatorSource } from './validators-source.ts';
-import { isList, isRecord } from './profile.ts';
-import type { OpenApiDocument } from './model.ts';
+import { isList, isRecord } from '../core/profile.ts';
+import type { OpenApiDocument } from '../core/model.ts';
 
 type ValidatorDefinition = {
   readonly name: string;

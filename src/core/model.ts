@@ -54,9 +54,9 @@ export type Parameter = Readonly<{
 }>;
 
 export type RequestBody = Pick<Parameter, 'required' | 'schema'>;
-export type StreamEvent = Readonly<{ name: string; pointer: string; dataType: string }>;
+export type StreamEvent = Readonly<{ name: string; pointer: string }>;
 export type Representation = Readonly<{
-  bodyType: string;
+  kind: 'binary' | 'stream' | 'json' | 'text' | 'empty';
   mediaType?: string;
   events?: readonly StreamEvent[];
   validation?: { readonly pointer: string; readonly schema: Schema };

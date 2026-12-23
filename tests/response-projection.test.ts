@@ -5,9 +5,9 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { runInNewContext } from 'node:vm';
-import { generateClient } from '../src/generate.ts';
-import type { projectResponseInput as projectInput } from '../src/projection-runtime.ts';
-import type { HttpResponse, InvalidResponse, ResponseInput } from '../src/runtime.ts';
+import { generateClient } from '../src/index.ts';
+import type { projectResponseInput as projectInput } from '../src/typescript/projection-runtime.ts';
+import type { HttpResponse, InvalidResponse, ResponseInput } from '../src/typescript/runtime.ts';
 
 type Decode = (input: ResponseInput) => HttpResponse | InvalidResponse;
 const json = 'application/json';

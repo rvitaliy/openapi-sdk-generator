@@ -42,9 +42,9 @@ The Rust target is available from this checkout. The registry examples below use
 
 ```sh
 mise run rust-example
-mise exec -- node src/generate.ts generate --target rust --input examples/stations.yaml --output .local/api
-mise exec -- node src/generate.ts generate --target all --input examples/stations.yaml --output .local/both
-mise exec -- node src/generate.ts generate --target all --input examples/stations.yaml --output .local/both --check
+mise exec -- node src/cli/main.ts generate --target rust --input examples/stations.yaml --output .local/api
+mise exec -- node src/cli/main.ts generate --target all --input examples/stations.yaml --output .local/both
+mise exec -- node src/cli/main.ts generate --target all --input examples/stations.yaml --output .local/both --check
 ```
 
 `rust` writes `mod.rs` and a manifest in the output directory. `all` uses separate `typescript/` and `rust/` subdirectories. Repeat `--rust-operation <operationId>` to restrict Rust output while keeping every TypeScript operation. Generation defaults to all operations in the selected target. A Rust contract error is reported before either target is written. Each output directory has independent conflict detection and recovery. If a later write fails, resolve the conflict and rerun the command.

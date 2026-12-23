@@ -15,7 +15,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { promisify } from 'node:util';
-import { generateClient } from '../src/generate.ts';
+import { generateClient } from '../src/index.ts';
 
 const run = promisify(execFile);
 

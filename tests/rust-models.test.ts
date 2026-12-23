@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { SchemaObject } from '../src/model.ts';
-import { rustModels } from '../src/rust-models.ts';
+import type { SchemaObject } from '../src/core/model.ts';
+import { rustModels } from '../src/rust/models.ts';
 
 function closed(properties: Record<string, SchemaObject>): SchemaObject {
   return {
