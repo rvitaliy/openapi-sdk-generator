@@ -25,7 +25,3 @@ trustPolicy: no-downgrade
 verifyStoreIntegrity: true
 skills:
   dirs: []
-
-# Keep the development-only OpenSpec helper on the maintained tar line.
-overrides:
-  '@fission-ai/openspec@2.4.2>skills': 1.12.2

@@ -16,17 +16,17 @@
 
 ## Behavior and contracts
 
-- Before changing observable behavior, read the [current specification](openspec/specs/sdk-generator/spec.md) and relevant proposals in `openspec/changes/`. Confirm that `rtk bypass mise x -- pnpm exec openspec context --json` identifies this checkout. List proposals with `rtk bypass mise x -- pnpm exec openspec list --json`.
+- Before changing observable behavior, read the [current specification](openspec/specs/sdk-generator/spec.md) and relevant proposals in `openspec/changes/`. Confirm that `rtk bypass mise x -- openspec context --json` identifies this checkout. List proposals with `rtk bypass mise x -- openspec list --json`.
 - Describe the motivation, requirements, scenarios and technical decisions before implementing behavior. Keep `SDK-REQ` and `SDK-SCN` identifiers stable. Connect important scenarios to tests. Account for invalid input, compatibility, file ownership and conflicts. Keep hypotheses distinct from measurements. Archive only completed and verified work.
 - Use strict TypeScript, ESM and existing abstractions. Fix generation at its source in `src/`. Do not edit generated output by hand. Check the CLI, ESM API, emitted code and downstream consumers. Keep tests independent of live services.
 - Use synthetic contracts and examples in the public repository, shared logs and reports. Exclude credentials, internal addresses, personal data, machine-specific configurations and consumer source code.
 
 ## Verification
 
-- Run commands from the repository root with RTK, mise and pnpm. Run `rtk bypass mise run setup` after checkout and after any lockfile change. Use the pinned versions and one `pnpm-lock.yaml`. Review dependencies, lifecycle scripts, permissions and lockfile changes during updates.
-- Add focused tests and regression coverage where practical. Format only changed paths with `rtk bypass mise x -- pnpm exec oxfmt --write <paths>`. Avoid unrelated automated fixes.
+- Run commands from the repository root with RTK, mise and pnpm. Run `rtk bypass mise run setup` after checkout and after any lockfile change. Keep standalone CLIs such as OpenSpec, Oxfmt and Oxlint pinned in `mise.toml`, outside package dependencies. Use the pinned versions and one `pnpm-lock.yaml`. Review dependencies, lifecycle scripts, permissions and lockfile changes during updates.
+- Add focused tests and regression coverage where practical. Format only changed paths with `rtk bypass mise x -- oxfmt --write <paths>`. Avoid unrelated automated fixes.
 - Start with the focused checks in CONTRIBUTING. For functional changes run `rtk test mise run verify` and `rtk test mise run example`. For packaging changes also run `rtk test mise run pack`, inspect the archive and install it in a clean project. Check exit codes.
-- For documentation and instructions, check formatting, references and applicable commands. For OpenSpec, run strict validation with `rtk test mise x -- pnpm run spec:check`. Verify runtime behavior separately. Fix failures introduced by the change and report pre-existing issues without weakening checks.
+- For documentation and instructions, check formatting, references and applicable commands. For OpenSpec, run strict validation with `rtk test mise run spec-check`. Verify runtime behavior separately. Fix failures introduced by the change and report pre-existing issues without weakening checks.
 
 ## Git and publishing
 

@@ -1,7 +1,13 @@
+[settings]
+npm.package_manager = "pnpm"
+
 [tools]
 node = "26.15.1"
 pnpm = "12.30.1"
 actionlint = "1.7.12"
+"npm:@fission-ai/openspec" = "2.4.2"
+"npm:oxfmt" = "0.82.0"
+"npm:oxlint" = "1.99.0"
 
 [env]
 OPENSPEC_TELEMETRY = "0"
@@ -18,9 +24,29 @@ run = "pnpm run build"
 description = "Run the generator and isolated consumer tests"
 run = "pnpm run test"
 
+[tasks.lint]
+description = "Lint the source and tests"
+run = "oxlint --deny-warnings src scripts tests build-package.ts"
+
+[tasks.fmt-check]
+description = "Check formatting without modifying files"
+run = "oxfmt --check ."
+
+[tasks.spec-check]
+description = "Validate all specifications and proposals"
+run = "openspec validate --all --strict --no-interactive"
+
 [tasks.verify]
 description = "Check workflows, formatting, types, specification, tests and build"
-run = ["actionlint", "pnpm run verify"]
+run = [
+  "actionlint",
+  "mise run fmt-check",
+  "mise run lint",
+  "pnpm run check",
+  "mise run spec-check",
+  "mise run test",
+  "mise run build",
+]
 
 [tasks.pack]
 description = "Build the installable tarball in the ignored dist directory"

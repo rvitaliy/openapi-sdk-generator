@@ -7,7 +7,7 @@ Generate a typed TypeScript Fetch client from an OpenAPI 3.1 or 3.2 document. Ea
 
 ## Try it locally
 
-Use [mise](https://mise.jdx.dev/) to install the pinned Node.js, pnpm and actionlint versions. Review `mise.toml` before trusting the checkout.
+Use [mise](https://mise.jdx.dev/) to install the pinned Node.js and pnpm versions and standalone tools (actionlint, OpenSpec, Oxfmt and Oxlint). Review `mise.toml` before trusting the checkout.
 
 ```sh
 gh repo clone rvitaliy/openapi-sdk-generator
