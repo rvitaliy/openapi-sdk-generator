@@ -1,0 +1,31 @@
+packages: []
+
+permissions:
+  msw@3.0.13:
+    build: false
+  esbuild@0.28.2:
+    build: false
+
+engineStrict: true
+saveExact: true
+strictPeerDependencies: true
+blockExoticSubdeps: true
+lockfile:
+  includeResolutionSettings: true
+  format: v13
+strictDepBuilds: true
+
+autoDedupe: true
+failIfNoMatch: true
+pmOnFail: error
+verifyDepsBeforeRun: error
+minimumReleaseAge: 0
+trustLockfile: false
+trustPolicy: no-downgrade
+verifyStoreIntegrity: true
+skills:
+  dirs: []
+
+# Keep the development-only OpenSpec helper on the maintained tar line.
+overrides:
+  '@fission-ai/openspec@2.4.2>skills': 1.12.2

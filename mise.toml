@@ -1,0 +1,34 @@
+[tools]
+node = "26.15.1"
+pnpm = "12.30.1"
+actionlint = "1.7.12"
+
+[env]
+OPENSPEC_TELEMETRY = "0"
+
+[tasks.setup]
+description = "Install the locked dependencies without lifecycle scripts"
+run = "pnpm install --frozen-lockfile --ignore-scripts"
+
+[tasks.build]
+description = "Build the CLI, ESM API, declarations and runtime templates"
+run = "pnpm run build"
+
+[tasks.test]
+description = "Run the generator and isolated consumer tests"
+run = "pnpm run test"
+
+[tasks.verify]
+description = "Check workflows, formatting, types, specification, tests and build"
+run = ["actionlint", "pnpm run verify"]
+
+[tasks.pack]
+description = "Build the installable tarball in the ignored dist directory"
+run = "pnpm pack --pack-destination dist"
+
+[tasks.example]
+description = "Generate and verify the included sample client"
+run = [
+  "node src/generate.ts --input examples/observatory.yaml --output .local/observatory-sdk --package-name observatory-sdk",
+  "node src/generate.ts --input examples/observatory.yaml --output .local/observatory-sdk --package-name observatory-sdk --check",
+]

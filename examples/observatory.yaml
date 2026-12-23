@@ -1,0 +1,34 @@
+openapi: 3.1.0
+info:
+  title: Observatory
+  version: 1.0.0
+paths:
+  /stars/{id}:
+    get:
+      operationId: getStar
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: A stellar observation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Star'
+        '404':
+          description: No star with this identifier
+components:
+  schemas:
+    Star:
+      type: object
+      additionalProperties: false
+      required: [name, magnitude]
+      properties:
+        name:
+          type: string
+        magnitude:
+          type: number
