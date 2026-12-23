@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
-import ts from 'typescript';
+import { API } from 'typescript/async';
 import { generateClient } from '../../src/index.ts';
 import { publishClient } from '../../src/core/output.ts';
 import { createValidatorRegistry } from '../../src/typescript/validators.ts';
@@ -443,7 +443,9 @@ void test('removes unreachable validator statements and preserves validation', a
   const files = (await readdir(validators))
     .filter((name) => name.endsWith('.mjs') === true)
     .map((name) => join(validators, name));
-  const program = ts.createProgram(files, {
+  assert.ok(files.length > 0);
+  await using api = new API();
+  await using program = await api.createProgram(files, {
     allowJs: true,
     checkJs: true,
     allowUnreachableCode: false,
@@ -452,9 +454,9 @@ void test('removes unreachable validator statements and preserves validation', a
     types: [],
   });
   // TS7027 reports unreachable code while respecting JavaScript declaration hoisting.
-  const unreachable = program.getSemanticDiagnostics().filter(({ code }) => code === 7027);
+  const unreachable = (await program.getSemanticDiagnostics()).filter(({ code }) => code === 7027);
   assert.deepEqual(
-    unreachable.map(({ file, start }) => [file?.fileName, start]),
+    unreachable.map(({ fileName, pos }) => [fileName, pos]),
     [],
   );
 });

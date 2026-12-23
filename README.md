@@ -7,7 +7,7 @@ Generate a TypeScript Fetch client, a Rust reqwest module or both from one OpenA
 
 ## Try it locally
 
-Use [mise](https://mise.jdx.dev/) to install the pinned Node.js, pnpm and Rust versions and standalone tools (actionlint, OpenSpec, Oxfmt, Oxlint and the TypeScript compiler). Review `mise.toml` before trusting the checkout.
+Use [mise](https://mise.jdx.dev/) to install the pinned Node.js, pnpm and Rust versions and standalone tools (actionlint, OpenSpec, Oxfmt and Oxlint). Review `mise.toml` before trusting the checkout.
 
 ```sh
 gh repo clone rvitaliy/openapi-sdk-generator

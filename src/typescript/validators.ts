@@ -7,6 +7,7 @@ import { regexpCode } from 'ajv/dist/compile/codegen/index.js';
 import standalone from 'ajv/dist/standalone/index.js';
 import addFormats from 'ajv-formats';
 import { build, transform } from 'esbuild';
+import { API } from 'typescript/sync';
 import { cleanValidatorBundle, splitValidatorSource } from './validators-source.ts';
 import { isList, isRecord } from '../core/profile.ts';
 import type { OpenApiDocument } from '../core/model.ts';
@@ -243,7 +244,11 @@ export async function writeValidators(
     return a.pointer < b.pointer ? -1 : 1;
   });
   if (definitions.length === 0) return;
-  const modules = splitValidatorSource(compileValidators(document, definitions, registry.requests));
+  using api = new API();
+  const modules = splitValidatorSource(
+    api,
+    compileValidators(document, definitions, registry.requests),
+  );
   const resolveDir = dirname(fileURLToPath(import.meta.url));
   const outdir = join(directory, 'validators');
   const { outputFiles } = await build({
@@ -317,7 +322,7 @@ export async function writeValidators(
       // esbuild may add bare imports to order shared chunks. Validator initialization is
       // side-effect-free, and every binding dependency is linked by a named import.
       // The virtual module banners contain Ajv's traversal-dependent binding names.
-      return writeFile(path, cleanValidatorBundle(text));
+      return writeFile(path, cleanValidatorBundle(api, text));
     }),
     ...definitions.map(({ name }) =>
       writeFile(

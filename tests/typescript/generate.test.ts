@@ -5,7 +5,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { promisify } from 'node:util';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { pathToFileURL } from 'node:url';
+import { compiler } from './compiler.ts';
 import { generateClient } from '../../src/index.ts';
 import type {
   CallOptions,
@@ -27,7 +28,6 @@ type Checked<Body = unknown> = (
 type Decode = (input: ResponseInput) => CheckedResult;
 
 const run = promisify(execFile);
-const compiler = fileURLToPath(import.meta.resolve('typescript/bin/tsc'));
 const baseUrl = new URL('https://client.invalid/sdk');
 const jsonMedia = 'application/json';
 const otherJsonMedia = 'application/vnd.fixture+json';

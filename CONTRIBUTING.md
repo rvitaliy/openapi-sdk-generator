@@ -37,7 +37,7 @@ Use `mise run setup` after checking out a changed lockfile. For dependency chang
 
 ## Compiler and runtime libraries
 
-`mise run typecheck` runs the standalone TypeScript 7.1.2 compiler and checks compatibility with TypeScript 6.0.3. The generator imports the 6.0.3 compiler API for AST processing and declaration emission. Upgrading that library requires validating the API, declarations and generated clients independently of the CLI version.
+`mise run typecheck` uses the same TypeScript 7.1.2 package as the generator. Its compiler API resolves JavaScript bindings in an in-memory program and emits SDK declarations. Keep the platform-specific compiler binary available when installing the generator. Use `using` for native compiler resources and batch symbol lookups across the compiler boundary.
 
 The generator also imports YAML, Ajv, ajv-formats and esbuild when it runs. Keep these libraries in `dependencies` so installed packages work without repository tooling. A default generated Fetch client needs none of these packages installed separately.
 

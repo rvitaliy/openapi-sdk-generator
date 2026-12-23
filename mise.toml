@@ -9,7 +9,6 @@ actionlint = "1.7.12"
 "npm:@fission-ai/openspec" = "2.4.2"
 "npm:oxfmt" = "0.82.0"
 "npm:oxlint" = "1.99.0"
-"npm:typescript" = "7.1.2"
 
 [env]
 OPENSPEC_TELEMETRY = "0"
@@ -39,8 +38,8 @@ description = "Validate all specifications and proposals"
 run = "openspec validate --all --strict --no-interactive"
 
 [tasks.typecheck]
-description = "Check types with the standalone compiler and the library version"
-run = ["tsc --version", "tsc --noEmit", "pnpm run check"]
+description = "Check types with the same compiler used by the generator"
+run = ["pnpm exec tsc --version", "pnpm run check"]
 
 [tasks.actions-lock]
 description = "Update GitHub Actions references and their lockfile for review"

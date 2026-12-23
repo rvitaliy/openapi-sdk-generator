@@ -7,11 +7,11 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { test, type TestContext } from 'node:test';
 import { build } from 'esbuild';
+import { compiler } from '../typescript/compiler.ts';
 import { generateClient } from '../../src/index.ts';
 
 const run = promisify(execFile);
 const tool = fileURLToPath(new URL('../../src/cli/main.ts', import.meta.url));
-const compiler = fileURLToPath(import.meta.resolve('typescript/bin/tsc'));
 const schema = {
   type: 'object',
   additionalProperties: false,

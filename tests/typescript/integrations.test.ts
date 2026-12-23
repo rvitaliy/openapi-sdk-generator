@@ -9,6 +9,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import { setupServer } from 'msw/node';
 import type { HttpHandler } from 'msw/http';
+import { compiler } from './compiler.ts';
 import { generateClient } from '../../src/index.ts';
 import type {
   CallOptions,
@@ -65,7 +66,6 @@ type Handler = (
 ) => HttpHandler;
 
 const run = promisify(execFile);
-const compiler = fileURLToPath(import.meta.resolve('typescript/bin/tsc'));
 const require = createRequire(import.meta.url);
 const json = 'application/json';
 const problemJson = 'application/problem+json';

@@ -95,3 +95,19 @@ The CLI and ESM API SHALL support TypeScript, Rust and combined generation. Type
 - **WHEN** both targets are selected
 - **THEN** the generator keeps separate manifests and rejects overlapping destinations
 - **AND** check mode detects drift in either target without writing files
+
+### Requirement: SDK-REQ-006 Isolate compiler work from generated clients
+
+The generator SHALL resolve validator dependencies by binding and emit declarations without requiring consumers of the generated Fetch client to install a compiler.
+
+#### Scenario: SDK-SCN-013 Resolve references by binding
+
+- **WHEN** a validator uses a shared helper and another function shadows its name or uses it as a property key
+- **THEN** only the validator referencing the shared binding imports the helper
+- **AND** schema literals and non-ASCII text are preserved
+
+#### Scenario: SDK-SCN-014 Emit declarations for a client
+
+- **WHEN** the generator builds an SDK package
+- **THEN** it emits declarations for the generated TypeScript modules
+- **AND** declaration errors identify the affected file and prevent publication of incomplete output

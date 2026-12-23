@@ -1,4 +1,7 @@
-import ts from 'typescript';
+import { resolve } from 'node:path';
+import * as ts from 'typescript/ast';
+import { createFileSystem } from 'typescript/fs';
+import type { API, Checker } from 'typescript/sync';
 
 function evaluationAssignment(
   statement: ts.Statement,
@@ -61,17 +64,9 @@ function renderVariable(
   return `export const ${name.text} = /* @__PURE__ */ (() => (${initializer.getText(file)}))();`;
 }
 
-function createProgram(file: ts.SourceFile): ts.Program {
-  const options: ts.CompilerOptions = { allowJs: true, noLib: true, noResolve: true, types: [] };
-  const host = ts.createCompilerHost(options);
-  host.getSourceFile = (name) => (name === file.fileName ? file : undefined);
-  return ts.createProgram([file.fileName], options, host);
-}
-
-export function splitValidatorSource(source: string): ReadonlyMap<string, string> {
-  const file = ts.createSourceFile('validators.js', source, ts.ScriptTarget.ESNext, true);
-  const checker = createProgram(file).getTypeChecker();
-  const topLevel = new Map<string, ts.Symbol>();
+// SDK-SCN-013. Batch symbol lookups across the native compiler boundary.
+function validatorImports(file: ts.SourceFile, checker: Checker) {
+  const topLevel = new Map<string, ts.Identifier>();
   for (const statement of file.statements) {
     const name =
       ts.isFunctionDeclaration(statement) === true
@@ -79,9 +74,47 @@ export function splitValidatorSource(source: string): ReadonlyMap<string, string
         : ts.isVariableStatement(statement) === true
           ? variableDeclaration(statement).name
           : undefined;
-    const symbol = name === undefined ? undefined : checker.getSymbolAtLocation(name);
-    if (name !== undefined && symbol !== undefined) topLevel.set(name.text, symbol);
+    if (name !== undefined) topLevel.set(name.text, name);
   }
+
+  const declarations = new Set(checker.getSymbolAtLocation([...topLevel.values()]));
+  const candidates: { node: ts.Identifier; owner: ts.Statement }[] = [];
+  for (const statement of file.statements) {
+    function collect(node: ts.Node): void {
+      if (ts.isIdentifier(node) && topLevel.has(node.text)) {
+        candidates.push({ node, owner: statement });
+      }
+      node.forEachChild(collect);
+    }
+    collect(statement);
+  }
+  const bindings = checker.getSymbolAtLocation(candidates.map(({ node }) => node));
+  const imports = new Map<ts.Statement, Set<string>>();
+  candidates.forEach(({ node, owner }, index) => {
+    const binding = bindings[index];
+    if (binding === undefined || !declarations.has(binding)) return;
+    const names = imports.get(owner) ?? new Set<string>();
+    names.add(node.text);
+    imports.set(owner, names);
+  });
+  return imports;
+}
+
+export function splitValidatorSource(api: API, source: string): ReadonlyMap<string, string> {
+  const fileName = resolve('validators.js');
+  using snapshot = api.createSnapshot({
+    fileSystem: createFileSystem([[fileName, source]]),
+    createPrograms: [
+      {
+        rootFiles: [fileName],
+        compilerOptions: { allowJs: true, noLib: true, noResolve: true, types: [] },
+      },
+    ],
+  });
+  using program = snapshot.operation.createdPrograms[0];
+  const file = program.getSourceFile(fileName);
+  if (file === undefined) throw new Error('Cannot read the generated Ajv validator source');
+  const dependencies = validatorImports(file, program.getProject().checker);
 
   const evaluated = new Map(
     file.statements.flatMap((statement) => {
@@ -118,24 +151,17 @@ export function splitValidatorSource(source: string): ReadonlyMap<string, string
 
     // esbuild sees the dependency closure of each validator entry when bindings live in
     // separate modules. Use bound identifiers to distinguish schema data from code references.
-    const dependencies = new Set<string>();
-    function collectDependencies(node: ts.Node): void {
-      if (ts.isIdentifier(node) === true && node.text !== name) {
-        const topLevelSymbol = topLevel.get(node.text);
-        if (topLevelSymbol !== undefined && checker.getSymbolAtLocation(node) === topLevelSymbol)
-          dependencies.add(node.text);
-      }
-      ts.forEachChild(node, collectDependencies);
-    }
-    collectDependencies(statement);
-    const imports = [...dependencies].map((id) => `import { ${id} } from 'validator:${id}';\n`);
+    const imports = [...(dependencies.get(statement) ?? [])]
+      .filter((id) => id !== name)
+      .map((id) => `import { ${id} } from 'validator:${id}';\n`);
     modules.set(name, imports.join('') + definition);
   }
   return modules;
 }
 
-export function cleanValidatorBundle(source: string): string {
-  const file = ts.createSourceFile('generated-validator.mjs', source, ts.ScriptTarget.ESNext);
+export function cleanValidatorBundle(api: API, source: string): string {
+  using parsed = api.createSourceFile('generated-validator.mjs', source);
+  const file = parsed.sourceFile;
   const parts: string[] = [];
   let retainedFrom = 0;
   const removeLine = (start: number, end: number) => {

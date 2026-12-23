@@ -1,7 +1,7 @@
-import { readFile, readdir, writeFile } from 'node:fs/promises';
+import { readdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { build } from 'esbuild';
-import ts from 'typescript';
+import { writeDeclarations } from './declarations.ts';
 
 const entry = (path: string) => ({ types: `./${path}.d.ts`, import: `./${path}.js` });
 
@@ -30,25 +30,7 @@ export async function buildSdkPackage(
   const files = (await readdir(directory, { recursive: true }))
     .filter((file) => file.endsWith('.ts') === true && file.endsWith('.d.ts') === false)
     .sort();
-  for (const file of files) {
-    const source = await readFile(join(directory, file), 'utf8');
-    const result = ts.transpileDeclaration(source, {
-      fileName: file,
-      compilerOptions: {
-        target: ts.ScriptTarget.ES2022,
-        module: ts.ModuleKind.ESNext,
-        isolatedDeclarations: true,
-      },
-      reportDiagnostics: true,
-    });
-    if (result.diagnostics !== undefined && result.diagnostics.length !== 0) {
-      const messages = result.diagnostics.map(({ messageText }) =>
-        ts.flattenDiagnosticMessageText(messageText, '\n'),
-      );
-      throw new Error(`Cannot emit declarations for ${file}: ${messages.join('\n')}`);
-    }
-    await writeFile(join(directory, file.slice(0, -3) + '.d.ts'), result.outputText);
-  }
+  await writeDeclarations(directory, files, (file) => join(directory, file.slice(0, -3) + '.d.ts'));
   await build({
     absWorkingDir: directory,
     entryPoints: files,

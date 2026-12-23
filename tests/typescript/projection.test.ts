@@ -4,8 +4,9 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
+import { compiler } from './compiler.ts';
 import { generateClient } from '../../src/index.ts';
 import type { Schema, SchemaComponents } from '../../src/core/model.ts';
 import type {
@@ -24,7 +25,6 @@ type Save = (
 ) => Promise<HttpResponse | InvalidResponse>;
 
 const run = promisify(execFile);
-const compiler = fileURLToPath(import.meta.resolve('typescript/bin/tsc'));
 const string = { type: 'string' } as const;
 const ref = (name: string) => ({ $ref: `#/components/schemas/${name}` });
 const json = (schema: Schema) => ({ 'application/json': { schema } });
