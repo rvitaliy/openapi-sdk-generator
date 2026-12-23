@@ -119,7 +119,7 @@ jobs:
   confirm:
     needs: [verify, publish]
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    timeout-minutes: 15
     permissions: {}
     steps:
       - name: Check the anonymous download against the tested archive
@@ -132,3 +132,22 @@ jobs:
           curl --fail --silent --show-error --retry 20 --retry-all-errors --retry-delay 20 \
             --max-time 20 --retry-max-time 600 --output published.tgz "$url"
           printf '%s  published.tgz\n' "$SHA256" | sha256sum --check --strict
+      - name: Confirm npm lists provenance for the released version
+        env:
+          VERSION: ${{ needs.verify.outputs.version }}
+        run: |
+          set -euo pipefail
+          url="https://registry.npmjs.org/@vitaliy.ryaboy%2fopenapi-sdk-generator/$VERSION"
+          for attempt in {1..12}; do
+            if curl --fail --silent --show-error --max-time 10 "$url" |
+              jq -e --arg version "$VERSION" '
+                .version == $version and
+                (.dist.attestations.provenance.predicateType // "" | startswith("https://slsa.dev/provenance/"))
+              '; then
+              exit 0
+            fi
+            echo "Waiting for npm provenance (attempt $attempt of 12)"
+            sleep 5
+          done
+          echo "Missing npm provenance for $VERSION" >&2
+          exit 1

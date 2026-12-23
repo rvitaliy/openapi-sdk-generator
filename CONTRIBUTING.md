@@ -45,6 +45,8 @@ The generator also imports YAML, Ajv, ajv-formats and esbuild when it runs. Keep
 
 ## GitHub Actions
 
+The [main branch ruleset](https://github.com/rvitaliy/openapi-sdk-generator/settings/rules/30372378) requires an up-to-date pull request, resolved conversations and a successful `verify` check from GitHub Actions. It blocks force pushes and deletion. Report vulnerabilities through the [security policy](SECURITY.md).
+
 Keep [actions.lock](.github/workflows/actions.lock) in the same commit as the workflows it covers. The workflows use exact version tags. The lockfile records their reviewed commits, including transitive action dependencies.
 
 Install the [GitHub CLI extension](https://github.com/github/gh-actions-lock) once with `gh extension install github/gh-actions-lock --pin v0.5.1`. After changing a workflow or an action reference, run `mise run actions-lock` from the repository root. Review the workflow changes, locked commits and repository identities. Regenerate the file with the tool instead of editing it by hand.
@@ -55,8 +57,8 @@ Run `mise run actions-check` for the same upstream verification as CI and releas
 
 1. Bump `version` in `package.json` to a new stable `X.Y.Z`. Update the install examples in the README. Run `mise run verify`, `mise run example` and `mise run pack`. Inspect the tarball and include the reviewed changes in `main`.
 2. As `rvitaliy`, create a GitHub release for tag `vX.Y.Z` at that commit. Publish it as a stable release. The [release workflow](.github/workflows/publish.yml) also handles promoting a prerelease with a matching stable tag. A tag push alone, drafts and prereleases do not publish to npm. Use your own GitHub session. Events created by the default Actions token normally do not trigger a downstream workflow.
-3. Watch **Actions → Publish to npm**. The first job checks the actor, release author, commit ancestry, versions, package identity and registry. It runs the full checks and builds an archive with mise and pnpm. The release tag must match the package exactly. An existing version skips publishing. Older unpublished versions fail the check.
-4. The isolated `publish` job downloads the tested artifact, verifies its SHA-256 and uses the npm CLI for trusted publishing with provenance and lifecycle scripts disabled. The job has no source checkout. A separate job verifies the anonymous download. If that check is still waiting for the registry, inspect the published version before retrying. Never create a replacement tag or upload the same version to work around a delay.
+3. Watch **Actions → Publish to npm**. The first job checks the actor, release author, commit ancestry, versions, package identity and registry. It runs the full checks and builds an archive with mise and pnpm. Before handing off the archive, it checks that the seven reviewed files appear exactly once as regular files. This covers files present in the checkout but absent from the isolated package test. The release tag must match the package exactly. An existing version skips publishing. Older unpublished versions fail the check.
+4. The isolated `publish` job downloads the tested artifact, verifies its SHA-256 and uses the npm CLI for trusted publishing with provenance and lifecycle scripts disabled. The job has no source checkout. A separate job verifies the anonymous download and checks that npm lists provenance for the released version. If confirmation fails, inspect the published version and retry only the failed job. Never create a replacement tag or upload the same version to work around a delay.
 
 For a rehearsal, run `gh workflow run publish.yml --ref main` as the owner. It builds, tests, packs and checks the artifact transfer. It cannot publish, exercise OIDC or create a release. For a local simulation use `mise exec -- pnpm publish ./dist/<archive> --access public --dry-run`.
 
