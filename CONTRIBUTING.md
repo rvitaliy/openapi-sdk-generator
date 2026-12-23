@@ -21,6 +21,12 @@ Start with the setup in the [README](README.md). Use the tool versions pinned in
 
 Use `mise run setup` after checking out a changed lockfile. For dependency changes, use `mise exec -- pnpm add --save-exact` with the package and reviewed version, commit the lockfile and check `mise exec -- pnpm audit`. Keep lifecycle scripts disabled unless the change explicitly reviews their need.
 
+## Compiler and runtime libraries
+
+`mise run typecheck` runs the standalone TypeScript 7.1.2 compiler and checks compatibility with TypeScript 6.0.3. The generator imports the 6.0.3 compiler API for AST processing and declaration emission. Upgrading that library requires validating the API, declarations and generated clients independently of the CLI version.
+
+The generator also imports YAML, Ajv, ajv-formats and esbuild when it runs. Keep these libraries in `dependencies` so installed packages work without repository tooling. A default generated Fetch client needs none of these packages installed separately.
+
 ## Stable releases
 
 1. Bump `version` in `package.json` to a new stable `X.Y.Z`. Update the install examples in the README. Run `mise run verify`, `mise run example` and `mise run pack`. Inspect the tarball and include the reviewed changes in `main`.
