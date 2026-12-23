@@ -9,7 +9,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import { setupServer } from 'msw/node';
 import type { HttpHandler } from 'msw/http';
-import { generateClient } from '../src/index.ts';
+import { generateClient } from '../../src/index.ts';
 import type {
   CallOptions,
   Client,
@@ -17,7 +17,7 @@ import type {
   HttpResponse,
   InvalidResponse,
   OperationInput,
-} from '../src/typescript/runtime.ts';
+} from '../../src/typescript/runtime.ts';
 
 type CheckedResult<Body = unknown> = HttpResponse<string, Body> | InvalidResponse;
 type Checked<Body = unknown> = (
@@ -154,12 +154,12 @@ async function workspace(context: TestContext) {
   const modules = join(directory, 'node_modules');
   await mkdir(join(modules, '@tanstack'), { recursive: true });
   await symlink(
-    fileURLToPath(new URL('../node_modules/@tanstack/react-query', import.meta.url)),
+    fileURLToPath(new URL('../../node_modules/@tanstack/react-query', import.meta.url)),
     join(modules, '@tanstack/react-query'),
     'dir',
   );
   await symlink(
-    fileURLToPath(new URL('../node_modules/msw', import.meta.url)),
+    fileURLToPath(new URL('../../node_modules/msw', import.meta.url)),
     join(modules, 'msw'),
     'dir',
   );

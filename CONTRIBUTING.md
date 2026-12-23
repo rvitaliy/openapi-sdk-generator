@@ -20,13 +20,18 @@ Start with the setup in the [README](README.md). Use the tool versions pinned in
 
 ## Checks by area
 
-| Area                                 | Focused check                                                                        |
-| ------------------------------------ | ------------------------------------------------------------------------------------ |
-| Generated Rust requests and decoders | `mise run rust-example`                                                              |
-| Example and Fetch                    | `mise exec -- node --test tests/example.test.ts tests/transport.test.ts`             |
-| Generation and regeneration          | `mise exec -- node --test tests/generate.test.ts tests/package-sdk.test.ts`          |
-| Validators                           | `mise exec -- node --test tests/validators.test.ts tests/standalone-package.test.ts` |
-| Specification                        | `mise run spec-check`                                                                |
+`mise run test` discovers TypeScript test files recursively. `mise run verify` also compiles and runs the Rust fixture in `tests/rust/consumer/`. Run one area with `mise exec -- node --test "tests/core/**/*.test.ts"`, replacing `core` with `typescript`, `rust` or `cli` as needed.
+
+| Area                                 | Focused check                                                                                       |
+| ------------------------------------ | --------------------------------------------------------------------------------------------------- |
+| Generated Rust requests and decoders | `mise run rust-example`                                                                             |
+| Contracts and file ownership         | `mise exec -- node --test "tests/core/**/*.test.ts"`                                                |
+| Installed CLI and release controls   | `mise exec -- node --test "tests/cli/**/*.test.ts"`                                                 |
+| Rust code generation                 | `mise exec -- node --test "tests/rust/**/*.test.ts"`                                                |
+| Example and Fetch                    | `mise exec -- node --test tests/typescript/example.test.ts tests/typescript/transport.test.ts`      |
+| Generation and regeneration          | `mise exec -- node --test tests/typescript/generate.test.ts tests/core/output.test.ts`              |
+| Validators                           | `mise exec -- node --test tests/typescript/validators.test.ts tests/cli/standalone-package.test.ts` |
+| Specification                        | `mise run spec-check`                                                                               |
 
 Use `mise run setup` after checking out a changed lockfile. For dependency changes, use `mise exec -- pnpm add --save-exact` with the package and reviewed version, commit the lockfile and check `mise exec -- pnpm audit`. Keep lifecycle scripts disabled unless the change explicitly reviews their need.
 

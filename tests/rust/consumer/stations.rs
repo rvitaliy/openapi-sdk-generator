@@ -1,5 +1,5 @@
 // SDK-SCN-009
-#[path = "../../.local/stations-sdk/mod.rs"]
+#[path = "../../../.local/stations-sdk/mod.rs"]
 mod api;
 
 use api::{CreateStationHeaders, CreateStationRequest, DecodeError};

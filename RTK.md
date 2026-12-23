@@ -8,7 +8,7 @@ rtk git diff
 rtk rg "generateClient" src tests
 rtk gh repo view
 rtk bypass mise x -- openspec context --json
-rtk test mise x -- node --test tests/example.test.ts
+rtk test mise x -- node --test tests/typescript/example.test.ts
 rtk test mise run verify
 rtk bypass git diff --cached
 rtk git diff --cached --check

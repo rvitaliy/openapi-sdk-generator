@@ -4,13 +4,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { pathToFileURL } from 'node:url';
-import { generateClient } from '../src/index.ts';
+import { generateClient } from '../../src/index.ts';
 import type {
   CallOptions,
   Client,
   createClient as createSdkClient,
   OperationInput,
-} from '../src/typescript/runtime.ts';
+} from '../../src/typescript/runtime.ts';
 
 const route = '/widgets/{parts}/{selection}/{id}';
 const routePointer = '#/paths/~1widgets~1{parts}~1{selection}~1{id}';

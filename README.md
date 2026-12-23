@@ -49,7 +49,7 @@ mise exec -- node src/cli/main.ts generate --target all --input examples/station
 
 `rust` writes `mod.rs` and a manifest in the output directory. `all` uses separate `typescript/` and `rust/` subdirectories. Repeat `--rust-operation <operationId>` to restrict Rust output while keeping every TypeScript operation. Generation defaults to all operations in the selected target. A Rust contract error is reported before either target is written. Each output directory has independent conflict detection and recovery. If a later write fails, resolve the conflict and rerun the command.
 
-Add the generated module to a crate with reqwest 0.13 (feature `json`), serde 1 (feature `derive`) and serde_json 1. See the [complete Rust example](tests/rust-consumer/stations.rs) and [input document](examples/stations.yaml). The request builders replace the path, query and fragment of the supplied base URL. Callers own network execution, authentication, TLS, timeouts, response size limits and media type checks. Decoders take an exact status and bytes, and reject malformed response shapes. Header values are marked sensitive.
+Add the generated module to a crate with reqwest 0.13 (feature `json`), serde 1 (feature `derive`) and serde_json 1. See the [complete Rust example](tests/rust/consumer/stations.rs) and [input document](examples/stations.yaml). The request builders replace the path, query and fragment of the supplied base URL. Callers own network execution, authentication, TLS, timeouts, response size limits and media type checks. Decoders take an exact status and bytes, and reject malformed response shapes. Header values are marked sensitive.
 
 ```rust
 mod api;

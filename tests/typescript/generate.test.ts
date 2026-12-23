@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { promisify } from 'node:util';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { generateClient } from '../src/index.ts';
+import { generateClient } from '../../src/index.ts';
 import type {
   CallOptions,
   Client,
@@ -15,7 +15,7 @@ import type {
   InvalidResponse,
   OperationInput,
   ResponseInput,
-} from '../src/typescript/runtime.ts';
+} from '../../src/typescript/runtime.ts';
 
 type SdkModule = { createClient: typeof createClient };
 type CheckedResult<Body = unknown> = HttpResponse<string, Body> | InvalidResponse;

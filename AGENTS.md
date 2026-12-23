@@ -24,7 +24,7 @@
 ## Verification
 
 - Run commands from the repository root with RTK, mise and pnpm. Run `rtk bypass mise run setup` after checkout and after any lockfile change. Keep standalone CLIs such as OpenSpec, Oxfmt and Oxlint pinned in `mise.toml`, outside package dependencies. Use the pinned versions and one `pnpm-lock.yaml`. Review dependencies, lifecycle scripts, permissions and lockfile changes during updates.
-- Add focused tests and regression coverage where practical. Format only changed paths with `rtk bypass mise x -- oxfmt --write <paths>`. Avoid unrelated automated fixes.
+- Mirror the source areas under `tests/core/`, `tests/typescript/`, `tests/rust/` and `tests/cli/`. Add focused tests and regression coverage where practical. Format only changed paths with `rtk bypass mise x -- oxfmt --write <paths>`. Avoid unrelated automated fixes.
 - Start with the focused checks in CONTRIBUTING. For functional changes run `rtk test mise run verify` and `rtk test mise run example`. For packaging changes also run `rtk test mise run pack`, inspect the archive and install it in a clean project. Check exit codes.
 - For documentation and instructions, check formatting, references and applicable commands. For OpenSpec, run strict validation with `rtk test mise run spec-check`. Verify runtime behavior separately. Fix failures introduced by the change and report pre-existing issues without weakening checks.
 

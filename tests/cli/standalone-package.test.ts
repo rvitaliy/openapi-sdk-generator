@@ -15,7 +15,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { promisify } from 'node:util';
-import { generateClient } from '../src/index.ts';
+import { generateClient } from '../../src/index.ts';
 
 const run = promisify(execFile);
 
@@ -23,7 +23,7 @@ const run = promisify(execFile);
 void test('the packed generator exposes its ESM API and executable CLI to a standalone consumer', async (t) => {
   const root = await mkdtemp(join(tmpdir(), 'openapi-generator-package-'));
   t.after(() => rm(root, { force: true, recursive: true }));
-  const source = dirname(import.meta.dirname);
+  const source = dirname(dirname(import.meta.dirname));
   const sourceModules = join(source, 'node_modules');
   const staging = join(root, 'staging');
   const consumer = join(root, 'observatory');

@@ -57,7 +57,7 @@ run = [
 
 [tasks.rust-example]
 description = "Generate and exercise a standalone Rust consumer"
-run = "sh tests/rust-consumer/test.sh"
+run = "sh tests/rust/consumer/test.sh"
 
 [tasks.pack]
 description = "Build the installable tarball in the ignored dist directory"

@@ -2,10 +2,10 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { parse } from 'yaml';
-import { publicationNeeded, verifyPackage } from '../scripts/release.ts';
+import { publicationNeeded, verifyPackage } from '../../scripts/release.ts';
 
 const source = JSON.parse(
-  readFileSync(new URL('../package.json', import.meta.url), 'utf8'),
+  readFileSync(new URL('../../package.json', import.meta.url), 'utf8'),
 ) as Record<string, unknown>;
 const manifest = { ...source, version: '1.2.3' };
 
@@ -40,7 +40,7 @@ void test('malformed versions, alternative destinations and downgrades fail clos
 // SDK-SCN-008
 void test('manual verification and repository code run without publishing credentials', () => {
   const workflow = parse(
-    readFileSync(new URL('../.github/workflows/publish.yml', import.meta.url), 'utf8'),
+    readFileSync(new URL('../../.github/workflows/publish.yml', import.meta.url), 'utf8'),
   );
   assert.deepEqual(workflow.on, { release: { types: ['released'] }, workflow_dispatch: null });
   assert.deepEqual(workflow.permissions, { contents: 'read' });

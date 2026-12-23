@@ -31,7 +31,7 @@
   "scripts": {
     "build": "node build-package.ts",
     "check": "tsc --noEmit",
-    "test": "node --test tests/*.test.ts",
+    "test": "node --test \"tests/**/*.test.ts\"",
     "prepack": "pnpm run build"
   },
   "dependencies": {

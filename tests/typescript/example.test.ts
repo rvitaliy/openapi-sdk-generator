@@ -4,14 +4,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
-import { generateClient } from '../src/index.ts';
+import { generateClient } from '../../src/index.ts';
 
 // SDK-SCN-004
 void test('the quickstart client handles the documented outcomes and rejects malformed data', async (t) => {
   const root = await mkdtemp(join(tmpdir(), 'observatory-example-'));
   t.after(() => rm(root, { force: true, recursive: true }));
   const output = join(root, 'sdk');
-  const input = join(import.meta.dirname, '..', 'examples', 'observatory.yaml');
+  const input = join(import.meta.dirname, '..', '..', 'examples', 'observatory.yaml');
   assert.equal(await generateClient({ input, output, packageName: 'observatory-sdk' }), 1);
   const { createClient, getStar } = await import(pathToFileURL(join(output, 'index.js')).href);
   const call = (response: Response) => {

@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
-import { generateClient } from '../src/index.ts';
+import { generateClient } from '../../src/index.ts';
 
 const schema = {
   type: 'object',

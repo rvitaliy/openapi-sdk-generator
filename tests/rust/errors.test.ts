@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { Operation } from '../src/core/model.ts';
-import { rustErrors } from '../src/rust/errors.ts';
-import { rustModels } from '../src/rust/models.ts';
+import type { Operation } from '../../src/core/model.ts';
+import { rustErrors } from '../../src/rust/errors.ts';
+import { rustModels } from '../../src/rust/models.ts';
 
 function operation(id: string, codes: Record<string, readonly string[]>): Operation {
   return {
