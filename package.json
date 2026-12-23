@@ -57,6 +57,10 @@
     "react": "19.3.1"
   },
   "homepage": "https://github.com/rvitaliy/openapi-sdk-generator#readme",
+  "funding": {
+    "type": "github",
+    "url": "https://github.com/sponsors/rvitaliy"
+  },
   "bugs": {
     "url": "https://github.com/rvitaliy/openapi-sdk-generator/issues"
   },

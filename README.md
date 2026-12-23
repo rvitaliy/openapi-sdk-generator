@@ -146,4 +146,8 @@ Default output includes ESM targeting ES2022, type declarations, TypeScript sour
 
 Run `mise run verify` for the workflow, formatting, lint, type, specification, test and build checks. See [Contributing](CONTRIBUTING.md) for the test boundaries and package checks.
 
+## Sponsor this project
+
+[Sponsor @rvitaliy on GitHub](https://github.com/sponsors/rvitaliy) to support development of OpenAPI SDK Generator.
+
 [MIT](LICENSE) © 2026 Vitaliy Ryaboy
