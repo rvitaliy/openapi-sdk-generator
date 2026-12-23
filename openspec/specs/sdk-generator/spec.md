@@ -68,6 +68,12 @@ A stable GitHub release by the repository owner SHALL publish the verified packa
 - **THEN** the same build and packaging checks run in read-only mode
 - **AND** the publishing job is skipped
 
+#### Scenario: SDK-SCN-012 Verify workflow dependencies before building
+
+- **WHEN** CI or release verification starts
+- **THEN** the verification job checks the action lockfile against upstream references before running the build
+- **AND** an incomplete lockfile, a failed check or a warning blocks the build and any subsequent publication
+
 ### Requirement: SDK-REQ-005 Generate Rust modules
 
 The CLI and ESM API SHALL support TypeScript, Rust and combined generation. TypeScript SHALL remain the default. Rust modules SHALL use the same validated operations and protect owned files.

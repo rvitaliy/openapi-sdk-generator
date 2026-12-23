@@ -42,6 +42,14 @@ run = "openspec validate --all --strict --no-interactive"
 description = "Check types with the standalone compiler and the library version"
 run = ["tsc --version", "tsc --noEmit", "pnpm run check"]
 
+[tasks.actions-lock]
+description = "Update GitHub Actions references and their lockfile for review"
+run = "gh actions-lock --no-interactive"
+
+[tasks.actions-check]
+description = "Verify the committed action pins against GitHub without writing"
+run = "gh actions-lock --verify --fail-on-warning"
+
 [tasks.verify]
 description = "Check workflows, formatting, types, specification, tests and build"
 run = [

@@ -41,6 +41,14 @@ Use `mise run setup` after checking out a changed lockfile. For dependency chang
 
 The generator also imports YAML, Ajv, ajv-formats and esbuild when it runs. Keep these libraries in `dependencies` so installed packages work without repository tooling. A default generated Fetch client needs none of these packages installed separately.
 
+## GitHub Actions
+
+Keep [actions.lock](.github/workflows/actions.lock) in the same commit as the workflows it covers. The workflows use exact version tags. The lockfile records their reviewed commits, including transitive action dependencies.
+
+Install the [GitHub CLI extension](https://github.com/github/gh-actions-lock) once with `gh extension install github/gh-actions-lock --pin v0.5.1`. After changing a workflow or an action reference, run `mise run actions-lock` from the repository root. Review the workflow changes, locked commits and repository identities. Regenerate the file with the tool instead of editing it by hand.
+
+Run `mise run actions-check` for the same upstream verification as CI and release builds. It requires GitHub access. For offline coverage only, run `mise exec -- gh actions-lock --verify-local --fail-on-warning`. Regular SDK development and tests do not require a GitHub login.
+
 ## Stable releases
 
 1. Bump `version` in `package.json` to a new stable `X.Y.Z`. Update the install examples in the README. Run `mise run verify`, `mise run example` and `mise run pack`. Inspect the tarball and include the reviewed changes in `main`.

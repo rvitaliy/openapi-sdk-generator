@@ -57,3 +57,21 @@ void test('manual verification and repository code run without publishing creden
     /actions\/checkout|NPM_TOKEN|NODE_AUTH_TOKEN/u,
   );
 });
+
+// SDK-SCN-012
+void test('CI and release verification check locked actions before installing build tools', () => {
+  const workflows = new URL('../../.github/workflows/', import.meta.url);
+  const lock = parse(readFileSync(new URL('actions.lock', workflows), 'utf8'));
+  for (const file of ['ci.yml', 'publish.yml']) {
+    const workflow = parse(readFileSync(new URL(file, workflows), 'utf8'));
+    const steps: { run?: string; uses?: string; 'continue-on-error'?: boolean }[] =
+      workflow.jobs.verify.steps;
+    const check = steps.findIndex((step) =>
+      step.run?.split('\n').includes('gh actions-lock --verify --fail-on-warning'),
+    );
+    const setup = steps.findIndex((step) => step.uses?.startsWith('jdx/mise-action@'));
+    assert.ok(check >= 0 && check < setup, file);
+    assert.equal(steps[check]?.['continue-on-error'], undefined);
+    assert.ok(lock.workflows[`.github/workflows/${file}`]?.length > 0, file);
+  }
+});
