@@ -4,25 +4,36 @@
 [![npm version](https://img.shields.io/npm/v/@vitaliy.ryaboy/openapi-sdk-generator.svg)](https://www.npmjs.com/package/@vitaliy.ryaboy/openapi-sdk-generator)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/rvitaliy/openapi-sdk-generator/blob/main/LICENSE)
 
-Generate a TypeScript Fetch client, a Rust reqwest module or both from one OpenAPI 3.1 or 3.2 document. TypeScript remains the default. Each TypeScript operation has a checked call, a raw Fetch call and a decoder for a response you have already read. The checked call distinguishes a documented HTTP error from a response that breaks the contract.
+Generate a **TypeScript Fetch client**, a **Rust reqwest module**, or both from one OpenAPI 3.1 or 3.2 document.
 
-## Try it locally
+If a web app and a Rust service call the same API, you can maintain the request paths and data types in one place. Regenerate both clients when the contract changes and run `--check` in CI to catch stale code.
 
-Use [mise](https://mise.jdx.dev/) to install the pinned Node.js, pnpm and Rust versions and standalone tools (actionlint, OpenSpec, Oxfmt and Oxlint). Review `mise.toml` before trusting the checkout.
+The generated clients also check responses at runtime. For example, the TypeScript client distinguishes a documented `404` from a `200 OK` whose JSON breaks the contract.
+
+[Quick start](#quick-start) · [Generated files](#what-gets-generated) · [Rust](#rust-and-combined-output) · [ESM API](#generate-from-javascript) · [CLI options](#cli-options) · [Contributing](#contributing)
+
+## Quick start
+
+In your application directory, install the [npm package](https://www.npmjs.com/package/@vitaliy.ryaboy/openapi-sdk-generator) as a development dependency. The generator requires **Node.js 26.15.1 or newer**.
 
 ```sh
-gh repo clone rvitaliy/openapi-sdk-generator
-cd openapi-sdk-generator
-mise trust
-mise install
-mise run setup
-mise run example
+npm install --save-dev --save-exact @vitaliy.ryaboy/openapi-sdk-generator@0.2.0
 ```
 
-The example generates `.local/observatory-sdk` from [observatory.yaml](examples/observatory.yaml) and immediately checks it for drift. Try a call without running a server. Save this as `demo.mjs` at the repository root and run `mise exec -- node demo.mjs`.
+Save the [observatory example](https://raw.githubusercontent.com/rvitaliy/openapi-sdk-generator/v0.2.0/examples/observatory.yaml) as `openapi.yaml` or use your own OpenAPI document. Generate the default TypeScript client in a dedicated directory.
+
+```sh
+npx openapi-client --input ./openapi.yaml --output ./generated
+```
+
+The client is ready to import from `./generated/index.js`. It includes TypeScript declarations and bundled validators, so the default client needs no runtime npm dependencies.
+
+### Make a request
+
+The observatory example defines `GET /stars/{id}` with the operation ID `getStar`. Save this as `demo.mjs` next to `openapi.yaml` and run `node demo.mjs`. The supplied Fetch function simulates the server.
 
 ```js
-import { createClient, getStar } from './.local/observatory-sdk/index.js';
+import { createClient, getStar } from './generated/index.js';
 
 const client = createClient({
   baseUrl: 'https://example.invalid',
@@ -30,99 +41,114 @@ const client = createClient({
 });
 
 const result = await getStar(client, { path: { id: 'vega' } });
-if (result.kind === 'http' && result.status === 200) {
+
+if (result.kind === 'invalid-response') {
+  console.error(result.status, result.reason);
+} else if (result.status === 404) {
+  console.log('Star not found');
+} else {
   console.log(result.body.name); // Vega
 }
 ```
 
-Try replacing `0.03` with `'unknown'`. The decoder returns `kind: 'invalid-response'`. A documented empty 404 response instead returns `kind: 'http'` with status 404. Fetch failures and cancellations reject the promise.
+Change `0.03` to `'unknown'` and the example prints `200 schema`. Return `new Response(null, { status: 404 })` and it prints `Star not found`. Network failures and cancellations reject the promise.
+
+For a real API, set `baseUrl` to your server and omit the mock `fetch`. The exported function names come from your operation IDs.
+
+## What gets generated
+
+| Target                 | Files                                                          | What your application uses                                                                                                       |
+| ---------------------- | -------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `typescript` (default) | `index.js`, `index.d.ts`, TypeScript sources and `validators/` | A typed Fetch client that checks the response status, media type and body at runtime.                                            |
+| `rust`                 | `mod.rs`                                                       | Typed reqwest request builders, Serde models and decoders for documented success responses. Your application sends the requests. |
+| `all`                  | `typescript/` and `rust/`                                      | Both outputs from the same document, each with its own file manifest.                                                            |
+
+For the example above, `getStar` sends a checked request. Use `getStarRaw` to read the original `Response`, `decodeGetStarResponse` to validate data you already read, or `getStarUrl` to build the request path.
+
+### Check for stale output in CI
+
+Commit the generated files together with their `.openapi-client-files.json` manifest. After installing dependencies in CI, repeat the generation command with `--check`.
+
+```sh
+npx openapi-client --input ./openapi.yaml --output ./generated --check
+```
+
+The command exits with a nonzero status if files are missing, have changed or conflict with the expected output. It leaves them untouched. To update the client, resolve any conflicts and run the original command without `--check`.
 
 ## Rust and combined output
 
-Version 0.2.0 adds Rust generation. Run these examples at the repository root after setup. In a project with the generator installed, use `pnpm exec openapi-client` in place of `mise exec -- node src/cli/main.ts`.
+The [Rust profile](#compatibility) supports static paths, so the observatory example with `/stars/{id}` is TypeScript-only. Save the [weather stations example](https://raw.githubusercontent.com/rvitaliy/openapi-sdk-generator/v0.2.0/examples/stations.yaml) as `stations.yaml` to try both targets. It defines a GET and a JSON POST on `/stations`.
 
 ```sh
-mise run rust-example
-mise exec -- node src/cli/main.ts generate --target rust --input examples/stations.yaml --output .local/api
-mise exec -- node src/cli/main.ts generate --target all --input examples/stations.yaml --output .local/both
-mise exec -- node src/cli/main.ts generate --target all --input examples/stations.yaml --output .local/both --check
+# Generate a module for a Rust crate.
+npx openapi-client --target rust --input ./stations.yaml --output ./src/api
+
+# Generate both clients and check them for drift.
+npx openapi-client --target all --input ./stations.yaml --output ./sdk
+npx openapi-client --target all --input ./stations.yaml --output ./sdk --check
 ```
 
-`rust` writes `mod.rs` and a manifest in the output directory. `all` uses separate `typescript/` and `rust/` subdirectories. Repeat `--rust-operation <operationId>` to restrict Rust output while keeping every TypeScript operation. Generation defaults to all operations in the selected target. A Rust contract error is reported before either target is written. Each output directory has independent conflict detection and recovery. If a later write fails, resolve the conflict and rerun the command.
+By default, the generator includes every operation. Repeat `--rust-operation <operationId>` to limit the Rust module while keeping all TypeScript operations. With `--target all`, an unsupported Rust contract fails before either output is written. Each output directory handles file conflicts independently.
 
-Add the generated module to a crate with reqwest 0.13 (feature `json`), serde 1 (feature `derive`) and serde_json 1. See the [complete Rust example](tests/rust/consumer/stations.rs) and [input document](examples/stations.yaml). The request builders replace the path, query and fragment of the supplied base URL. Callers own network execution, authentication, TLS, timeouts, response size limits and media type checks. Decoders take an exact status and bytes, and reject malformed response shapes. Header values are marked sensitive.
+### Use the Rust module
+
+The first command writes `src/api/mod.rs`. In a crate with reqwest 0.13 (feature `json`), serde 1 (feature `derive`) and serde_json 1, use this `src/main.rs` to build a request and decode a sample response without sending it.
 
 ```rust
 mod api;
 
-fn example() -> Result<(), api::DecodeError> {
+fn main() -> Result<(), api::DecodeError> {
     let client = reqwest::Client::new();
     let base = reqwest::Url::parse("https://example.invalid/").unwrap();
-    let pending = api::get_stations(&client, &base);
-    let response = api::decode_get_stations(200, br#"{"name":"Valley","active":true}"#)?;
-    assert!(response.active);
-    drop(pending);
+    let request = api::get_stations(&client, &base).build().unwrap();
+    assert_eq!(request.url().path(), "/stations");
+
+    let station = api::decode_get_stations(200, br#"{"name":"Valley","active":true}"#)?;
+    assert!(station.active);
     Ok(())
 }
 ```
 
-The Rust profile supports static GET and required JSON POST operations with lower camel case operation IDs, string header parameters and explicit JSON success responses. Use inline closed objects with required lower camel case fields. Supported shapes include strings, booleans, integers bounded to i32, nested objects, string enums, nullable fields using `anyOf`, tagged unions and selected arrays. The Rust module checks transport shapes, not every JSON Schema constraint. Query and path parameters, recursive schemas, arbitrary maps, optional object fields and free-form numeric ranges are outside this profile.
+Request builders replace the base URL's path, query and fragment. They mark generated header values as sensitive. Your application handles authentication, TLS, timeouts, response size limits and media type checks. Decoders take the status and body bytes and reject unexpected statuses or malformed data. See the [complete Rust example](tests/rust/consumer/stations.rs).
 
-## Install the generator in a project
+## Generate from JavaScript
 
-The generator requires Node.js 26.15.1 or newer. Install the [npm package](https://www.npmjs.com/package/@vitaliy.ryaboy/openapi-sdk-generator) as a development dependency. You can also inspect it on [npmx](https://npmx.dev/package/@vitaliy.ryaboy/openapi-sdk-generator).
+Use the ESM API to run the generator from a build script. `generateClient` returns the number of operations. Set `check: true` to verify existing output.
 
-```sh
-pnpm add -D --save-exact @vitaliy.ryaboy/openapi-sdk-generator@0.2.0
-pnpm exec openapi-client --input ./openapi.yaml --output ./generated --package-name my-sdk
-pnpm exec openapi-client --input ./openapi.yaml --output ./generated --package-name my-sdk --check
-```
-
-Use the same options for generation and verification. Commit the ownership manifest `.openapi-client-files.json` alongside any checked-in generated files. The check fails for missing, changed or conflicting output and leaves the files untouched.
-
-### Install from an archive
-
-Download the versioned tarball and checksum from [GitHub Releases](https://github.com/rvitaliy/openapi-sdk-generator/releases) or build the tarball locally with `mise run pack`.
-
-```sh
-gh release download v0.2.0 --repo rvitaliy/openapi-sdk-generator --pattern '*.tgz' --pattern SHA256SUMS
-shasum -a 256 --check SHA256SUMS
-pnpm add -D ./vitaliy.ryaboy-openapi-sdk-generator-0.2.0.tgz
-```
-
-Keep the archive available to consumers of a local file dependency.
-
-### ESM API
-
-```ts
+```js
 import { generateClient } from '@vitaliy.ryaboy/openapi-sdk-generator';
 
-const operations = await generateClient({
+const count = await generateClient({
   input: './openapi.yaml',
   output: './generated',
-  packageName: 'my-sdk',
-  // Set check: true to verify an existing SDK.
 });
-console.log(operations);
+console.log(count); // 1 for the observatory example
 ```
 
-To select operations and set custom paths, use `target: 'all'` with `rust.output`. In this form `output` is the TypeScript directory itself.
+To put the two outputs in separate locations, pass `rust.output`. In this example `output` is the TypeScript directory itself. The web client includes both operations, and the Rust module includes only `getStations`.
 
-```ts
+```js
 await generateClient({
-  input: './examples/stations.yaml',
+  input: './stations.yaml',
   target: 'all',
-  output: './generated/web',
+  output: './web/sdk',
   rust: {
-    output: './generated/api',
+    output: './server/src/api',
     operations: { getStations: { response: 'Station' } },
   },
 });
 ```
 
-For an existing Rust transport, `rust.transport: 'external'` emits route constants for the parent module's `Endpoint` type. Select operations explicitly. Map each sorted, lower-case header signature to a type prefix with `headerSignatures` (for example `{ 'x-trace?': 'Trace' }` for one optional header). An adapter using headers supplies `RequestHeaders`, `Failure` and `sensitive_header`. In this mode `request` and `response` opt into DTOs, `names` renames nested models, `errorCodes` maps required error codes to HTTP statuses, and `lookupOf` or `absentLookupOf` checks the relationship with a paired operation. Most consumers should use the default reqwest transport.
+<details>
+<summary>Use an existing Rust transport</summary>
 
-### Options
+For an existing Rust transport, `rust.transport: 'external'` emits route constants for the parent module's `Endpoint` type. Select operations explicitly. Map each sorted, lower-case header signature to a type prefix with `headerSignatures` (for example `{ 'x-trace?': 'Trace' }` for one optional header). An adapter using headers supplies `RequestHeaders`, `Failure` and `sensitive_header`.
+
+In this mode `request` and `response` opt into DTOs, `names` renames nested models, `errorCodes` maps required error codes to HTTP statuses, and `lookupOf` or `absentLookupOf` checks the relationship with a paired operation.
+
+</details>
+
+## CLI options
 
 | Option                                 | Effect                                                                                                                              |
 | -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
@@ -139,13 +165,62 @@ For an existing Rust transport, `rust.transport: 'external'` emits route constan
 
 ## Compatibility
 
-Use trusted contracts with unique operation IDs and local schema references. The generator implements a [tested subset](openspec/specs/sdk-generator/spec.md) of OpenAPI and JSON Schema. Unsupported constructs such as unknown schema keywords can fail generation. Test your own contract before adopting the generated client.
+Use trusted contracts with unique operation IDs and local schema references. The generator implements a [tested subset](openspec/specs/sdk-generator/spec.md) of OpenAPI and JSON Schema. Unsupported constructs such as unknown schema keywords can fail generation.
 
-Default output includes ESM targeting ES2022, type declarations, TypeScript sources and bundled validators. The client expects Fetch, URL and AbortSignal APIs, plus Blob or ReadableStream for binary or streaming operations. Import `getStarRaw` for the original Response, or `decodeGetStarResponse` to check data without sending another request.
+**TypeScript** output targets ES2022 and uses ESM. The client expects Fetch, URL and AbortSignal APIs, plus Blob or ReadableStream for binary or streaming operations.
 
-## Development
+**Rust** supports static GET and required JSON POST operations with lower camel case operation IDs, string header parameters and explicit JSON success responses. Use inline closed objects with required lower camel case fields. Supported shapes include strings, booleans, integers bounded to i32, nested objects, string enums, nullable fields using `anyOf`, tagged unions and selected arrays. Decoders check the transport shape. They do not enforce every JSON Schema constraint. Query and path parameters, recursive schemas, arbitrary maps, optional object fields and free-form numeric ranges are outside this profile.
 
-Run `mise run verify` for the workflow, formatting, lint, type, specification, test and build checks. See [Contributing](CONTRIBUTING.md) for the test boundaries and package checks.
+## Other installation options
+
+<details>
+<summary>Install with pnpm</summary>
+
+With pnpm 12, if strict build checks block the esbuild install script, you can explicitly skip that script. Merge this entry into `pnpm-workspace.yaml` for the version used by the generator.
+
+```yaml
+permissions:
+  esbuild@0.28.2:
+    build: false
+```
+
+```sh
+pnpm add -D --save-exact @vitaliy.ryaboy/openapi-sdk-generator@0.2.0
+pnpm exec openapi-client --input ./openapi.yaml --output ./generated
+```
+
+</details>
+
+<details>
+<summary>Install a release archive</summary>
+
+Download the tarball and checksum from [GitHub Releases](https://github.com/rvitaliy/openapi-sdk-generator/releases) and verify the download before installing it.
+
+```sh
+gh release download v0.2.0 --repo rvitaliy/openapi-sdk-generator --pattern '*.tgz' --pattern SHA256SUMS
+shasum -a 256 --check SHA256SUMS
+npm install --save-dev ./vitaliy.ryaboy-openapi-sdk-generator-0.2.0.tgz
+```
+
+Keep the archive available to consumers of a local file dependency. You can also inspect the package on [npmx](https://npmx.dev/package/@vitaliy.ryaboy/openapi-sdk-generator).
+
+</details>
+
+## Contributing
+
+To work on the generator itself, clone the repository. Review [mise.toml](mise.toml) before trusting the checkout. [mise](https://mise.jdx.dev/) installs the pinned Node.js, pnpm, Rust and development tools.
+
+```sh
+gh repo clone rvitaliy/openapi-sdk-generator
+cd openapi-sdk-generator
+mise trust
+mise install
+mise run setup
+mise run example
+mise run verify
+```
+
+`mise run example` generates and checks `.local/observatory-sdk`. Use `mise run rust-example` to run the Rust consumer tests and `mise run pack` to build a local archive. See the [contributing guide](CONTRIBUTING.md) for focused checks and release instructions.
 
 ## Sponsor this project
 
