@@ -45,3 +45,25 @@ Checked operations SHALL validate the status, media type and body contract of th
 - **WHEN** the observatory returns a valid star or a documented empty 404 response
 - **THEN** the client returns an HTTP result with the original status
 - **AND** a 200 response with a string in place of a numeric magnitude yields an invalid-response result
+
+### Requirement: SDK-REQ-004 Publish stable releases
+
+A stable GitHub release by the repository owner SHALL publish the verified package to npm using the dedicated workflow and a short-lived identity. A push, a tag alone, a draft, a prerelease or a manual rehearsal SHALL NOT publish.
+
+#### Scenario: SDK-SCN-006 Validate the release candidate
+
+- **WHEN** the owner releases a stable tag matching the package version on the main branch history
+- **THEN** the workflow checks the project and packs the public SDK generator
+- **AND** only the publishing job may request an identity token and publish the verified archive
+
+#### Scenario: SDK-SCN-007 Reject invalid or stale releases
+
+- **WHEN** the tag, package identity, target registry or version is invalid, or the release would move latest backwards
+- **THEN** the release check fails without publishing
+- **AND** a repeated release of an already published version never overwrites it
+
+#### Scenario: SDK-SCN-008 Rehearse the workflow
+
+- **WHEN** the owner runs the workflow manually on main
+- **THEN** the same build and packaging checks run in read-only mode
+- **AND** the publishing job is skipped

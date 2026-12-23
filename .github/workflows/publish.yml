@@ -1,0 +1,128 @@
+name: Publish to npm
+
+on:
+  release:
+    types: [released]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: npm-${{ github.event_name }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    if: >-
+      github.repository == 'rvitaliy/openapi-sdk-generator' &&
+      github.actor_id == '1823711' &&
+      github.triggering_actor == github.repository_owner &&
+      ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+       (github.event_name == 'release' && github.event.release.author.id == 1823711 &&
+        !github.event.release.draft && !github.event.release.prerelease && github.ref_type == 'tag'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    outputs:
+      publish: ${{ steps.candidate.outputs.publish }}
+      version: ${{ steps.candidate.outputs.version }}
+      sha256: ${{ steps.candidate.outputs.sha256 }}
+      artifact: ${{ steps.upload.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Require a commit from main
+        run: git merge-base --is-ancestor HEAD refs/remotes/origin/main
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        with:
+          version: '2026.12.15'
+          cache: false
+      - run: mise run setup
+      - run: mise run verify
+      - run: mise run example
+      - run: mise run pack
+      - name: Check release identity and registry versions
+        id: candidate
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: mise exec -- node scripts/release.ts
+      - name: Check the packed archive without publishing
+        env:
+          ARCHIVE: ${{ steps.candidate.outputs.file }}
+        run: mise exec -- pnpm publish "./$ARCHIVE" --access public --ignore-scripts --dry-run --no-git-checks
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: upload
+        with:
+          name: npm-package-${{ github.run_attempt }}
+          path: ${{ steps.candidate.outputs.file }}
+          if-no-files-found: error
+          retention-days: 7
+
+  # Exercise the handoff on main without granting OIDC or publishing.
+  rehearse:
+    needs: verify
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.verify.outputs.artifact }}
+          merge-multiple: true
+      - name: Check the downloaded archive
+        env:
+          SHA256: ${{ needs.verify.outputs.sha256 }}
+          VERSION: ${{ needs.verify.outputs.version }}
+        run: |
+          printf '%s  %s\n' "$SHA256" "./vitaliy.ryaboy-openapi-sdk-generator-$VERSION.tgz" | sha256sum --check --strict
+
+  publish:
+    needs: verify
+    if: >-
+      github.event_name == 'release' &&
+      github.actor_id == '1823711' &&
+      github.triggering_actor == github.repository_owner &&
+      needs.verify.outputs.publish == 'true'
+    environment: npm
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26.15.1'
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.verify.outputs.artifact }}
+          merge-multiple: true
+      - name: Verify the exact archive and publish with npm OIDC
+        env:
+          VERSION: ${{ needs.verify.outputs.version }}
+          SHA256: ${{ needs.verify.outputs.sha256 }}
+        run: |
+          set -euo pipefail
+          archive="./vitaliy.ryaboy-openapi-sdk-generator-$VERSION.tgz"
+          printf '%s  %s\n' "$SHA256" "$archive" | sha256sum --check --strict
+          npm publish "$archive" --access public --registry=https://registry.npmjs.org/ --provenance --ignore-scripts
+
+  confirm:
+    needs: [verify, publish]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    permissions: {}
+    steps:
+      - name: Check the anonymous download against the tested archive
+        env:
+          VERSION: ${{ needs.verify.outputs.version }}
+          SHA256: ${{ needs.verify.outputs.sha256 }}
+        run: |
+          set -euo pipefail
+          url="https://registry.npmjs.org/@vitaliy.ryaboy/openapi-sdk-generator/-/openapi-sdk-generator-$VERSION.tgz"
+          curl --fail --silent --show-error --retry 20 --retry-all-errors --retry-delay 20 \
+            --max-time 20 --retry-max-time 600 --output published.tgz "$url"
+          printf '%s  published.tgz\n' "$SHA256" | sha256sum --check --strict

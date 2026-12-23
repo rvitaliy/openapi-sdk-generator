@@ -21,6 +21,17 @@ Start with the setup in the [README](README.md). Use the tool versions pinned in
 
 Use `mise run setup` after checking out a changed lockfile. For dependency changes, use `mise exec -- pnpm add --save-exact` with the package and reviewed version, commit the lockfile and check `mise exec -- pnpm audit`. Keep lifecycle scripts disabled unless the change explicitly reviews their need.
 
-## Release checks
+## Stable releases
 
-Build from a clean, verified commit. Inspect the package with `tar -tzf <archive>` and run `mise exec -- pnpm publish ./dist/<archive> --access public --dry-run`. Confirm the package name, owner, version, license and tarball contents. The verification workflow has read-only repository access. Registry publication is a separate maintainer action.
+1. Bump `version` in `package.json` to a new stable `X.Y.Z`. Update the install examples in the README. Run `mise run verify`, `mise run example` and `mise run pack`. Inspect the tarball and include the reviewed changes in `main`.
+2. As `rvitaliy`, create a GitHub release for tag `vX.Y.Z` at that commit. Publish it as a stable release. The [release workflow](.github/workflows/publish.yml) also handles promoting a prerelease with a matching stable tag. A tag push alone, drafts and prereleases do not publish to npm. Use your own GitHub session. Events created by the default Actions token normally do not trigger a downstream workflow.
+3. Watch **Actions → Publish to npm**. The first job checks the actor, release author, commit ancestry, versions, package identity and registry. It runs the full checks and builds an archive with mise and pnpm. The release tag must match the package exactly. An existing version skips publishing. Older unpublished versions fail the check.
+4. The isolated `publish` job downloads the tested artifact, verifies its SHA-256 and uses the npm CLI for trusted publishing with provenance and lifecycle scripts disabled. The job has no source checkout. A separate job verifies the anonymous download. If that check is still waiting for the registry, inspect the published version before retrying. Never create a replacement tag or upload the same version to work around a delay.
+
+For a rehearsal, run `gh workflow run publish.yml --ref main` as the owner. It builds, tests, packs and checks the artifact transfer. It cannot publish, exercise OIDC or create a release. For a local simulation use `mise exec -- pnpm publish ./dist/<archive> --access public --dry-run`.
+
+### Publisher configuration
+
+- The npm package `@vitaliy.ryaboy/openapi-sdk-generator` trusts the GitHub repository `rvitaliy/openapi-sdk-generator`, workflow `publish.yml` and environment `npm` for direct publication. Keep the environment restricted to version tags (`v*.*.*`) and grant `id-token: write` only to the publishing job. No npm token is stored in GitHub.
+- The [tag ruleset](https://github.com/rvitaliy/openapi-sdk-generator/settings/rules/30368441) limits tag creation, updates and deletion to the administrator. Keep the owner as the sole writer if only the owner should manage releases. GitHub allows other writers to manage releases on existing tags. Review app permissions and any future collaborator access separately.
+- If the owner, repository or workflow changes, review the owner ID, tag rules, environment and [npm trusted publisher](https://docs.npmjs.com/trusted-publishers/) together. Changing the supported Node.js version also requires reviewing the pinned runtime in the publish job.
