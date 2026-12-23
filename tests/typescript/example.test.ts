@@ -50,6 +50,8 @@ void test('the quickstart client handles the documented outcomes and rejects mal
       assert.equal(result.kind, 'invalid-response');
       assert.equal(result.status, response.status);
       assert.equal(result.reason, reason);
+      assert.equal(result.headers, response.headers);
+      assert.equal(Object.hasOwn(result, 'body'), false);
     });
   }
 });
