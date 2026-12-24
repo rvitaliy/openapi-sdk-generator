@@ -309,6 +309,28 @@ void test('binds Rust routes to shared header types and rejects unsupported requ
   }
 });
 
+// SDK-SCN-025
+void test('invalid pattern syntax leaves both generated targets untouched', async (t) => {
+  const { input, output, write } = await workspace(t);
+  const options = { input, output, target: 'all' as const, sourceOnly: true };
+  const strict = { ...options, rust: { validation: 'strict' as const } };
+  const save = (pattern: string) =>
+    write({
+      '/stations': post('save', '201', record({ code: { type: 'string', pattern } })),
+    });
+  await save('^a+$');
+  await generateClient(strict);
+  await save('(?');
+  await assert.rejects(generateClient(strict), /Invalid JSON Schema pattern.*save/u);
+  await save('^a+$');
+  await generateClient({ ...strict, check: true });
+  await save('(?=a)b');
+  await generateClient(strict);
+  await generateClient({ ...strict, check: true });
+  await generateClient(options);
+  await generateClient({ ...options, check: true });
+});
+
 // SDK-SCN-011
 void test('combined checks preserve edited files and reject overlapping or reused directories', async (t) => {
   const { input, output, write } = await workspace(t);
@@ -355,12 +377,162 @@ void test('standalone Rust validates selections and borrows only when a field ne
   await assert.rejects(generateClient({ input, output, rust: {} }), /require target/u);
   await write({ '/save': save, '/decode': post('decodeSave', '200', fields) });
   await assert.rejects(generateClient(options), /Conflicting Rust function/u);
-  await write({ '/save': post('save', '201', record({ type: { type: 'string' } })) });
-  await assert.rejects(generateClient(options), /Reserved Rust identifier/u);
+  await write({
+    '/save': post('save', '201', record({ type: { type: 'string' }, type_: { type: 'string' } })),
+  });
+  await assert.rejects(generateClient(options), /Conflicting Rust fields.*type.*type_/u);
   await write({ '/save': save });
   await assert.rejects(
     generateClient({ ...options, rust: { operations: { save: { response: 'Result' } } } }),
     /Invalid Rust model/u,
   );
   assert.equal(await readFile(join(output, 'mod.rs'), 'utf8'), source);
+});
+
+// SDK-SCN-017, SDK-SCN-019
+void test('Rust selection follows only reachable schemas and rejects invalid paths before writing', async (t) => {
+  const { input, output, write } = await workspace(t);
+  const options = {
+    input,
+    output,
+    target: 'rust' as const,
+    rust: { operations: { listItems: {} } },
+  };
+  const path = '/.well-known/items.json';
+  const ref = { $ref: '#/components/schemas/Item' };
+  const get = {
+    operationId: 'listItems',
+    responses: {
+      200: { description: 'List', content: content(record({ first: ref, last: ref })) },
+    },
+  };
+  const contract = (Item: object) =>
+    writeFile(
+      input,
+      JSON.stringify({
+        openapi: '3.1.0',
+        paths: {
+          [path]: { get, trace: { operationId: 'traceItems' } },
+          '/other': post('other', '200', { $ref: '#/components/schemas/Missing' }),
+        },
+        components: { schemas: { Item, Ignored: { unsupported: true } } },
+      }),
+    );
+  await contract(record({ use: { type: 'string' }, archived: { type: 'boolean', const: false } }));
+  assert.equal(await generateClient(options), 1);
+  await generateClient({ ...options, check: true });
+  const file = join(output, 'mod.rs');
+  const source = await readFile(file, 'utf8');
+  assert.match(source, /url\.set_path\("\/\.well-known\/items\.json"\)/u);
+  assert.equal(source.match(/use_: String/gu)?.length, 2);
+  assert.equal(source.match(/archived: bool/gu)?.length, 2);
+  assert.doesNotMatch(source, /trace_items|other/u);
+  await assert.rejects(generateClient({ ...options, target: 'all' }), /TRACE/u);
+  await contract(record({ id: { $ref: '#/components/schemas/Unknown' } }));
+  await assert.rejects(
+    generateClient(options),
+    /Unresolved reference.*Unknown.*Item\/properties\/id\/\$ref.*listItems/u,
+  );
+  await contract(record({ next: ref }));
+  await assert.rejects(
+    generateClient(options),
+    /Recursive Rust reference.*Item.*properties\/next\/\$ref.*listItems/u,
+  );
+  await contract(record({ weight: { type: 'number' } }));
+  await assert.rejects(
+    generateClient(options),
+    /Weight.*number.*listItems.*responses\/200.*schema/u,
+  );
+  for (const unsafe of [
+    '//host.invalid',
+    '/a//b',
+    '/./here',
+    '/../up',
+    '/%2E%2e/up',
+    '/a%2fb',
+    '/a\\b',
+    '/a?b',
+    '/a#b',
+  ]) {
+    await write({
+      [unsafe]: {
+        get: { operationId: 'listItems', responses: { 204: { description: 'No data' } } },
+      },
+    });
+    await assert.rejects(
+      generateClient(options),
+      /Unsupported.*(?:path item|Rust operation).*listItems/u,
+      unsafe,
+    );
+  }
+  assert.equal(await readFile(file, 'utf8'), source);
+});
+
+void test('rejects ambiguous parameter names, non-string queries and shared helper collisions', async (t) => {
+  const { input, output, write } = await workspace(t);
+  const options = {
+    input,
+    output,
+    target: 'rust' as const,
+    rust: { transport: 'portable' as const },
+  };
+  const parameter = (name: string, type = 'string') => ({ name, in: 'query', schema: { type } });
+  const route = post('send', '201', fields);
+  await write({ '/send': { ...route, parameters: [parameter('page-id'), parameter('page_id')] } });
+  await assert.rejects(generateClient(options), /conflicting Rust query field send.page_id/u);
+  await write({ '/send': { ...route, parameters: [parameter('page', 'integer')] } });
+  await assert.rejects(generateClient(options), /send.*string query parameter page/u);
+  await write({
+    '/send': { ...route, parameters: [{ ...parameter('X-Count', 'integer'), in: 'header' }] },
+  });
+  await assert.rejects(generateClient(options), /send.*string headers/u);
+  await write({ '/send': route });
+  for (const response of ['SendOutcome', 'RawResponse', 'PrepareError', 'PreparedRequest']) {
+    await assert.rejects(
+      generateClient({ ...options, rust: { ...options.rust, operations: { send: { response } } } }),
+      /Conflicting Rust type/u,
+    );
+  }
+});
+
+// SDK-SCN-031
+void test('diagnose overlapping string alternatives before updating a combined client', async (t) => {
+  const { input, output, write } = await workspace(t);
+  const options = {
+    input,
+    output,
+    target: 'all' as const,
+    sourceOnly: true,
+    rust: { transport: 'ureq' as const },
+  };
+  const contract = (mode: string) => {
+    const selector = {
+      oneOf: [
+        { type: 'string', pattern: '^ST-' },
+        { type: 'string', enum: [mode] },
+      ],
+    };
+    return write({ '/save': post('save', '200', fields, record({ selector })) });
+  };
+  await contract('automatic');
+  await generateClient(options);
+  await contract('ST-42');
+  await assert.rejects(generateClient(options), /Ambiguous.*selector\/oneOf\/1.*save/u);
+  await contract('automatic');
+  await generateClient({ ...options, check: true });
+});
+
+// SDK-SCN-027
+void test('reserve the ureq send helper only in modules that emit it', async (t) => {
+  const { input, output, write } = await workspace(t);
+  await write({ '/send': post('sendUreq', '201', fields) });
+  const options = { input, output, target: 'rust' as const };
+  await generateClient({ ...options, rust: { transport: 'portable' } });
+  const file = join(output, 'mod.rs');
+  const before = await readFile(file, 'utf8');
+  await assert.rejects(
+    generateClient({ ...options, rust: { transport: 'ureq' } }),
+    /Conflicting Rust function send_ureq/u,
+  );
+  assert.equal(await readFile(file, 'utf8'), before);
 });

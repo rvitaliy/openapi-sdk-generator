@@ -111,7 +111,9 @@ void test('the packed generator exposes its ESM API and executable CLI to a stan
                       type: 'object',
                       additionalProperties: false,
                       required: ['catalogName'],
-                      properties: { catalogName: { type: 'string', minLength: 1 } },
+                      properties: {
+                        catalogName: { type: 'string', minLength: 1, pattern: '^[A-Z]' },
+                      },
                     },
                   },
                 },
@@ -175,6 +177,69 @@ void test('the packed generator exposes its ESM API and executable CLI to a stan
   assert.equal(await readFile(join(onlyRust, 'mod.rs'), 'utf8'), rustSource);
   assert.deepEqual((await readdir(onlyRust)).sort(), ['.openapi-client-files.json', 'mod.rs']);
 
+  // SDK-SCN-018. Switching transports is visible to check mode in both APIs.
+  const portable = [...both, '--rust-transport', 'portable'];
+  await assert.rejects(run(cli, [...portable, '--check'], { cwd: consumer }), /outdated/u);
+  assert.equal(await readFile(join(combined, 'rust', 'mod.rs'), 'utf8'), rustSource);
+  await run(cli, portable, { cwd: consumer });
+  await run(cli, [...portable, '--check'], { cwd: consumer });
+  await generateClient({
+    input,
+    output: combined,
+    target: 'all',
+    rust: { transport: 'portable', operations: { readObservation: {} } },
+    check: true,
+  });
+  const prepared = await readFile(join(combined, 'rust', 'mod.rs'), 'utf8');
+  assert.match(prepared, /struct PreparedRequest/u);
+  assert.doesNotMatch(prepared, /reqwest|ureq|tokio/iu);
+  await assert.rejects(
+    run(cli, [...both, '--rust-transport', 'external'], { cwd: consumer }),
+    /Expected --rust-transport reqwest, portable or ureq/u,
+  );
+  await assert.rejects(
+    run(cli, [...args, '--rust-transport', 'portable'], { cwd: consumer }),
+    /Rust options require target rust or all/u,
+  );
+
+  // SDK-SCN-023, SDK-SCN-024. The installed binary and ESM configuration must agree.
+  const strict = [...portable, '--rust-validation', 'strict'];
+  await run(cli, [...portable, '--rust-validation', 'shape', '--check'], { cwd: consumer });
+  await assert.rejects(run(cli, [...strict, '--check'], { cwd: consumer }), /outdated/u);
+  assert.equal(await readFile(join(combined, 'rust', 'mod.rs'), 'utf8'), prepared);
+  await run(cli, strict, { cwd: consumer });
+  await run(cli, [...strict, '--check'], { cwd: consumer });
+  assert.doesNotMatch(prepared, /jsonschema::/u);
+  const strictPortable = await readFile(join(combined, 'rust', 'mod.rs'), 'utf8');
+  assert.match(strictPortable, /jsonschema::draft202012/u);
+  await assert.rejects(
+    run(cli, [...both, '--rust-validation', 'unknown'], { cwd: consumer }),
+    /Expected --rust-validation shape or strict/u,
+  );
+  await assert.rejects(
+    run(cli, [...args, '--rust-validation', 'strict'], { cwd: consumer }),
+    /Rust options require target rust or all/u,
+  );
+
+  // SDK-SCN-027. Check the transport change in isolation before regenerating either target.
+  const strictUreq = [...both, '--rust-transport', 'ureq', '--rust-validation', 'strict'];
+  const tsManifest = join(combined, 'typescript', '.openapi-client-files.json');
+  const before = await readFile(tsManifest, 'utf8');
+  await assert.rejects(
+    run(cli, [...strictUreq, '--check'], { cwd: consumer }),
+    /outdated: mod\.rs/u,
+  );
+  assert.equal(await readFile(join(combined, 'rust', 'mod.rs'), 'utf8'), strictPortable);
+  assert.equal(await readFile(tsManifest, 'utf8'), before);
+  await run(
+    cli,
+    ['--input', input, '--output', onlyRust, '--target', 'rust', '--rust-transport', 'ureq'],
+    { cwd: consumer },
+  );
+  const shapeUreq = await readFile(join(onlyRust, 'mod.rs'), 'utf8');
+  assert.match(shapeUreq, /fn as_ureq_request/u);
+  assert.doesNotMatch(shapeUreq, /reqwest|tokio|jsonschema::/iu);
+
   // SDK-SCN-005. The checkout and installed CLI resolve Ajv from different depths.
   const chunks = await readdir(join(output, 'validators'));
   assert.ok(chunks.some((file) => file.startsWith('chunk-')));
@@ -191,6 +256,18 @@ void test('the packed generator exposes its ESM API and executable CLI to a stan
         import { decodeReadObservationResponse } from 'observatory-sdk/operations/readObservation';
         import { projectReadObservationResponse } from 'observatory-sdk/projections/readObservation';
 
+        await generateClient({
+          input: process.argv[1], output: 'combined', target: 'all', check: true,
+          rust: { transport: 'portable', validation: 'strict', operations: { readObservation: {} } },
+        });
+        await generateClient({
+          input: process.argv[1], output: 'only-rust', target: 'rust', check: true,
+          rust: { transport: 'ureq', validation: 'shape' },
+        });
+        await generateClient({
+          input: process.argv[1], output: 'combined', target: 'all',
+          rust: { transport: 'ureq', validation: 'strict', operations: { readObservation: {} } },
+        });
         await generateClient({ input: process.argv[1], output: 'esm-sdk', packageName: 'esm-sdk' });
         const { decodeReadObservationResponse: decodeEsm } = await import('./esm-sdk/operations/readObservation.js');
         const response = {
@@ -209,6 +286,13 @@ void test('the packed generator exposes its ESM API and executable CLI to a stan
     ],
     { cwd: consumer },
   );
+
+  await run(cli, [...strictUreq, '--check'], { cwd: consumer });
+  assert.equal(await readFile(tsManifest, 'utf8'), before);
+  const checkedUreq = await readFile(join(combined, 'rust', 'mod.rs'), 'utf8');
+  assert.match(checkedUreq, /fn as_ureq_request/u);
+  assert.match(checkedUreq, /jsonschema::draft202012/u);
+  assert.doesNotMatch(checkedUreq, /reqwest|tokio/iu);
 
   const updatedInput = (await readFile(input, 'utf8')).replaceAll(
     'catalogName',

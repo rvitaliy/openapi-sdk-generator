@@ -1,0 +1,177 @@
+openapi: 3.1.0
+info:
+  title: Observatory instruments
+  version: 1.0.0
+paths:
+  /.well-known/instruments.json:
+    get:
+      operationId: listInstruments
+      parameters:
+        - { name: filter, in: query, required: true, schema: { type: string } }
+        - { name: cursor, in: query, schema: { type: string } }
+      responses:
+        '200':
+          description: A catalog of instruments
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [instruments]
+                additionalProperties: false
+                properties:
+                  instruments:
+                    type: array
+                    items: { $ref: '#/components/schemas/Instrument' }
+  /batches:
+    post:
+      operationId: sendBatch
+      parameters:
+        - { name: X-Trace, in: header, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Batch' }
+      responses:
+        '202': { description: Queued }
+        '204': { description: Already processed }
+        '409':
+          description: Conflicting submission
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [error]
+                additionalProperties: false
+                properties:
+                  error: { type: string }
+  /summary:
+    get:
+      operationId: readSummary
+      responses:
+        '200':
+          description: Aggregated sizes
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: '#/components/schemas/Summary' }
+                  - type: object
+                    properties:
+                      ok: { type: boolean, const: true }
+        '201':
+          description: An empty object
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: false }
+        '202':
+          description: An explicit null
+          content:
+            application/json:
+              schema: { type: 'null' }
+        '204': { description: No result }
+  /search:
+    post:
+      operationId: searchCatalog
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - type: object
+                  additionalProperties: false
+                  required: [name]
+                  properties:
+                    name: { type: string }
+                - type: object
+                  additionalProperties: false
+                  required: [index]
+                  properties:
+                    index: { type: integer, minimum: 0 }
+      responses:
+        '303':
+          description: Result location
+          headers:
+            Location:
+              schema: { type: string }
+        '400':
+          description: Diagnostic
+          content:
+            text/html:
+              schema: { type: string }
+  /health:
+    get:
+      operationId: readHealth
+      responses:
+        '200':
+          description: Live
+          content:
+            text/plain:
+              schema: { type: string, enum: ["ok\n", "idle\n"] }
+components:
+  schemas:
+    Instrument:
+      type: object
+      required: [use, station_id, mode]
+      additionalProperties: false
+      properties:
+        use: { type: string, enum: [sig, Google] }
+        station_id: { type: string }
+        mode: { type: string, enum: [1v1, session_start] }
+    Count:
+      type: integer
+      minimum: 0
+      maximum: 4294967295
+    Batch:
+      type: object
+      additionalProperties: false
+      required: [version, session, elapsed_ms, samples, events]
+      properties:
+        version: { type: integer, enum: [1] }
+        session: { type: 'null' }
+        elapsed_ms: { type: integer, minimum: 0, maximum: 2592000000 }
+        samples:
+          type: array
+          items: { $ref: '#/components/schemas/Count' }
+          minItems: 1
+          uniqueItems: true
+        events:
+          type: array
+          items:
+            oneOf:
+              - { $ref: '#/components/schemas/Change' }
+              - { $ref: '#/components/schemas/Measurement' }
+    Change:
+      type: object
+      required: [event, label]
+      additionalProperties: false
+      properties:
+        event: { type: string, enum: [open, close] }
+        label:
+          oneOf:
+            - { type: string }
+            - { type: 'null' }
+    Measurement:
+      type: object
+      required: [event, count]
+      additionalProperties: false
+      properties:
+        event: { type: string, const: sample }
+        count: { $ref: '#/components/schemas/Count' }
+    Summary:
+      type: object
+      required: [ok, sizes, count]
+      additionalProperties: false
+      properties:
+        ok: { type: boolean }
+        sizes:
+          type: object
+          additionalProperties: { type: integer, minimum: 0 }
+        count: { type: [integer, 'null'], minimum: 0, maximum: 100 }
+        label:
+          oneOf:
+            - { type: string, pattern: '^ST-[0-9]+$' }
+            - { type: string, enum: [automatic] }
+            - { type: 'null' }
+        note: { type: string }

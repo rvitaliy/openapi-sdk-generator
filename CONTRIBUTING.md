@@ -4,11 +4,13 @@ Start with the [contributor setup](README.md#contributing). Use the tool version
 
 Use `mise run setup` for a frozen install. This checkout requires pnpm 12.30.1 to keep a single dependency graph. The manifest rejects other package managers during development. For tools that ignore `devEngines`, a repository script checks the calling manager during preparation and before build, check, test and pack. Keep installation hooks out of the published package so consumers can choose their own package manager.
 
+Use mise 2026.12.16 or newer. Tasks use tools declared by the project and programs on the system PATH. If you rely on a global mise tool such as `gh`, put it on the system PATH or declare it in your ignored `mise.local.toml`.
+
 ## Source layout
 
 - `src/core/` reads and validates contracts, projects schemas and protects generated output.
 - `src/typescript/` emits Fetch modules, response types, validators and optional integrations.
-- `src/rust/` emits reqwest requests, models, typed headers and error mappings.
+- `src/rust/` resolves selected schemas and emits reqwest, ureq or portable requests, models, typed headers and response decoders.
 - `src/cli/` parses command-line arguments and calls the same `generateClient` API as ESM consumers.
 - `src/index.ts` exposes the public options and coordinates both targets. The core imports neither renderer.
 
@@ -22,7 +24,11 @@ Use `mise run setup` for a frozen install. This checkout requires pnpm 12.30.1 t
 
 ## Checks by area
 
-`mise run test` discovers TypeScript test files recursively. `mise run verify` also compiles and runs the Rust fixture in `tests/rust/consumer/`. Run one area with `mise exec -- node --test "tests/core/**/*.test.ts"`, replacing `core` with `typescript`, `rust` or `cli` as needed.
+`mise run test` discovers TypeScript test files recursively. `mise run verify` also compiles and runs the Rust fixtures in `tests/rust/consumer/`. The portable test runs with `--no-default-features` so an accidental reqwest dependency breaks compilation. Run one area with `mise exec -- node --test "tests/core/**/*.test.ts"`, replacing `core` with `typescript`, `rust` or `cli` as needed.
+
+Run `mise run test-randomized` to find order-dependent tests. To reproduce a failure, substitute the printed seed in `mise exec -- node --test --test-random-seed=42 "tests/**/*.test.ts"`.
+
+The Rust compatibility fixture compiles calls using the released decoder and external DTO types. The validation fixture uses Ajv on the original synthetic schema to compute expected results, then runs the same cases against the generated reqwest, ureq and portable clients. Add boundary cases there when extending Rust constraints.
 
 | Area                                 | Focused check                                                                                       |
 | ------------------------------------ | --------------------------------------------------------------------------------------------------- |
@@ -43,11 +49,17 @@ Use `mise run setup` after checking out a changed lockfile. For dependency chang
 
 The generator also imports YAML, Ajv, ajv-formats and esbuild when it runs. Keep these libraries in `dependencies` so installed packages work without repository tooling. A default generated Fetch client needs none of these packages installed separately.
 
+The [Rust consumer](tests/rust/consumer/Cargo.toml) keeps reqwest (`http`), ureq (`sync-http`) and jsonschema (`strict`) as separate features. Run `mise run rust-example` to test each transport with and without jsonschema. The [ureq tests](tests/rust/consumer/ureq.rs) use a temporary loopback listener with proxies disabled. Keep jsonschema's default features disabled for offline validation. Review [the format comparison cases](tests/rust/consumer/validation.ts) when updating jsonschema or ajv-formats.
+
 ## GitHub Actions
 
 The [main branch ruleset](https://github.com/rvitaliy/openapi-sdk-generator/settings/rules/30372378) requires an up-to-date pull request, resolved conversations and a successful `verify` check from GitHub Actions. It blocks force pushes and deletion. Report vulnerabilities through the [security policy](SECURITY.md).
 
 Keep [actions.lock](.github/workflows/actions.lock) in the same commit as the workflows it covers. The workflows use exact version tags. The lockfile records their reviewed commits, including transitive action dependencies.
+
+`mise run workflow-check` runs Arbitre offline with warnings treated as failures. ShellCheck checks the workflow commands and the Rust test script. Dependabot waits seven days before proposing routine action version updates. Security updates are exempt.
+
+Keep the verification jobs on the same hosted image and mise release. When changing mise, verify the release with `gh release verify v2026.12.16 --repo jdx/mise`, substituting the new tag. Copy the SHA-256 digest of the Linux x64 executable into both workflows. The action checks this pin in place of its automatic release checksum lookup. The archive has a different digest.
 
 Install the [GitHub CLI extension](https://github.com/github/gh-actions-lock) once with `gh extension install github/gh-actions-lock --pin v0.5.1`. After changing a workflow or an action reference, run `mise run actions-lock` from the repository root. Review the workflow changes, locked commits and repository identities. Regenerate the file with the tool instead of editing it by hand.
 

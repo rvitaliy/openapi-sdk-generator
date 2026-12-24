@@ -28,6 +28,8 @@ fn build_station_requests_without_sending_them() {
     assert!(post.headers()["X-Trace"].is_sensitive());
     assert_eq!(post.headers()[CONTENT_TYPE], "application/json");
     let bytes = post.body().unwrap().as_bytes().unwrap();
+    // SDK-SCN-021: preserve the field order emitted by the released reqwest client.
+    assert_eq!(bytes, br#"{"name":"Hill \"West\"","active":false}"#);
     assert_eq!(
         serde_json::from_slice::<Value>(bytes).unwrap(),
         json!({"name": "Hill \"West\"", "active": false})

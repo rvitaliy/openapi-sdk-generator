@@ -4,6 +4,11 @@ export type Schema = boolean | SchemaObject;
 
 export type SchemaObject = {
   $ref?: string;
+  title?: string;
+  description?: string;
+  default?: unknown;
+  examples?: readonly unknown[];
+  deprecated?: boolean;
   type?: SchemaType | readonly SchemaType[];
   nullable?: boolean;
   const?: unknown;
@@ -23,6 +28,14 @@ export type SchemaObject = {
   minProperties?: number;
   minimum?: number;
   maximum?: number;
+  exclusiveMinimum?: number;
+  exclusiveMaximum?: number;
+  multipleOf?: number;
+  minLength?: number;
+  maxLength?: number;
+  pattern?: string;
+  format?: string;
+  uniqueItems?: boolean;
   maxProperties?: number;
   minItems?: number;
   maxItems?: number;
