@@ -10,6 +10,7 @@ paths:
         - { name: filter, in: query, required: true, schema: { type: string } }
         - { name: cursor, in: query, schema: { type: string } }
       responses:
+        '103': { description: Early hints }
         '200':
           description: A catalog of instruments
           content:
@@ -22,6 +23,13 @@ paths:
                   instruments:
                     type: array
                     items: { $ref: '#/components/schemas/Instrument' }
+        '304': { description: Not modified }
+        '307': { description: Temporary redirect }
+        '422':
+          description: Unsupported filter
+          content:
+            application/json:
+              schema: { type: string, enum: [é, ü, 日本] }
   /batches:
     post:
       operationId: sendBatch

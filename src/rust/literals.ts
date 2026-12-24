@@ -26,7 +26,15 @@ export function variantName(value: string) {
         (word === word.toUpperCase() ? word.slice(1).toLowerCase() : word.slice(1)),
     )
     .join('');
-  if (name === '' || name === 'Self') return 'Value' + name;
+  if (name === '') {
+    // Keep distinct wire spellings even when no ASCII word survives.
+    const points = Array.from(
+      value,
+      (char) => 'U' + char.codePointAt(0)!.toString(16).toUpperCase(),
+    );
+    return 'Value' + points.join('');
+  }
+  if (name === 'Self') return 'ValueSelf';
   return /^\d/u.test(name) ? 'V' + name : name;
 }
 

@@ -51,3 +51,34 @@ fn round_trip_keywords_and_literals_in_nested_objects() {
     wire["instruments"][0] = json!(["1v1", "one", "sig"]);
     assert!(matches!(decode(&wire), Err(DecodeError::Json(_))));
 }
+
+// SDK-SCN-017, SDK-SCN-020
+#[test]
+fn decode_empty_statuses_and_preserve_unicode_error_literals() {
+    use api::{ListInstrumentsOutcome as Outcome, OutcomeDecodeError, RawResponse};
+    let decode = |status, bytes: &[u8]| {
+        api::decode_list_instruments_outcome(&RawResponse {
+            status,
+            headers: &[],
+            bytes,
+        })
+    };
+    assert!(matches!(decode(103, b""), Ok(Outcome::Status103)));
+    assert!(matches!(decode(304, b""), Ok(Outcome::Status304)));
+    assert!(matches!(decode(307, b""), Ok(Outcome::Status307)));
+    assert!(matches!(
+        decode(304, b"unexpected"),
+        Err(OutcomeDecodeError::UnexpectedBody(304))
+    ));
+    for label in ["é", "ü", "日本"] {
+        let bytes = serde_json::to_vec(label).unwrap();
+        let Outcome::Status422(value) = decode(422, &bytes).unwrap() else {
+            panic!("expected a typed error");
+        };
+        assert_eq!(serde_json::to_vec(&value).unwrap(), bytes);
+    }
+    assert!(matches!(
+        decode(422, br#""other""#),
+        Err(OutcomeDecodeError::Json(_))
+    ));
+}
