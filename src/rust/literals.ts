@@ -112,6 +112,12 @@ const stringEnum = `macro_rules! string_enum {
             $(#[serde(rename = $wire)] $variant,)+
         }
 
+        impl std::convert::AsRef<str> for $name {
+            fn as_ref(&self) -> &str {
+                match self { $(Self::$variant => $wire,)+ }
+            }
+        }
+
         impl<'de> serde::Deserialize<'de> for $name {
             fn deserialize<D: serde::Deserializer<'de>>(input: D) -> Result<Self, D::Error> {
                 match <String as serde::Deserialize>::deserialize(input)?.as_str() {

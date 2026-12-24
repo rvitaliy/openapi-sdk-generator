@@ -1,6 +1,7 @@
 // SDK-SCN-017
 #[path = "../../../.local/rust-reqwest/mod.rs"]
 mod api;
+mod form;
 
 use api::{DecodeError, ListInstrumentsQuery, ListInstrumentsResponseInstrumentsItemUse as Usage};
 use reqwest::{Client, Method, Url, redirect::Policy};
@@ -81,4 +82,24 @@ fn decode_empty_statuses_and_preserve_unicode_error_literals() {
         decode(422, br#""other""#),
         Err(OutcomeDecodeError::Json(_))
     ));
+}
+
+// SDK-SCN-033
+#[test]
+fn separate_the_query_from_the_form_body() {
+    let base = Url::parse("https://example.invalid/prefix?old=gone#stale").unwrap();
+    let request = api::exchange_code(&Client::new(), &base, &form::request(), form::query())
+        .build()
+        .unwrap();
+    assert_eq!(request.method(), Method::POST);
+    assert_eq!(
+        request.url().as_str(),
+        "https://example.invalid/token?region=a+%2Bb"
+    );
+    assert_eq!(request.headers().get_all("content-type").iter().count(), 1);
+    assert_eq!(request.headers()["content-type"], form::CONTENT_TYPE);
+    assert_eq!(
+        request.body().unwrap().as_bytes().unwrap(),
+        form::BODY.as_bytes()
+    );
 }

@@ -197,6 +197,8 @@ function renderOperation(
   const parametersJson = quote(
     parameters.map(({ in: location, name, required }) => ({ in: location, name, required })),
   );
+  const form = requestBody?.form;
+  const bodyMetadata = form === undefined ? '' : `, form: ${quote(form)}`;
   const inputParameter = `input: ${typeName}Input${optionalInput === true ? ' = {}' : ''}`;
   const raw = `${generationHeader}import { buildRequestTarget, executeRaw } from '../runtime.js';
 import type { CallOptions, Client, RequestDefinition } from '../runtime.js';
@@ -208,7 +210,7 @@ export const request: RequestDefinition = {
   method: ${quote(method)},
   path: ${quote(path)},
   parameters: ${parametersJson},
-${requestBody === undefined ? '' : `  requestBody: { required: ${requestBody.required} },\n`}};
+${requestBody === undefined ? '' : `  requestBody: { required: ${requestBody.required}${bodyMetadata} },\n`}};
 
 export const ${id}Raw = (client: Client, ${inputParameter}, options?: CallOptions): Promise<Response> =>
   executeRaw(client, request, input, options);
@@ -255,8 +257,7 @@ function requestGuardSchemas(
   const byId = new Map(operations.map((operation) => [operation.id, operation]));
   for (const id of new Set(requestBodyGuards)) {
     const body = byId.get(id)?.requestBody;
-    if (body === undefined)
-      throw new Error(`Expected an operation with a JSON request body: ${id}`);
+    if (body === undefined) throw new Error(`Expected an operation with a request body: ${id}`);
     paths[id] = body.schema;
   }
   for (const id of new Set(parameterGuards)) {

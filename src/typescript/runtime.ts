@@ -38,12 +38,21 @@ type Representation = {
   };
 };
 
+type FormDefinition = {
+  readonly fields: readonly Pick<Parameter, 'name' | 'required'>[];
+  readonly minProperties: number;
+  readonly maxProperties: number;
+};
+
 export type RequestDefinition = {
   readonly id: string;
   readonly method: string;
   readonly path: string;
   readonly parameters: readonly Parameter[];
-  readonly requestBody?: { readonly required: boolean };
+  readonly requestBody?: {
+    readonly required: boolean;
+    readonly form?: FormDefinition;
+  };
 };
 
 export type OperationDefinition = RequestDefinition & {
@@ -139,11 +148,31 @@ function serializePrimitive(value: unknown, name: string): string {
   throw new TypeError(`Parameter "${name}" must contain only strings, finite numbers, or booleans`);
 }
 
-function isFlatRecord(value: unknown): value is Readonly<Record<string, unknown>> {
+const objectConstructorSource = Function.prototype.toString.call(Object);
+
+export function isRecordPrototype(prototype: object | null): boolean {
+  if (prototype === null || prototype === Object.prototype) return true;
+  if (Reflect.getPrototypeOf(prototype) !== null) return false;
+
+  // A foreign Object.prototype belongs to its own native Object constructor.
+  // Descriptors let us check that relationship without invoking accessors.
+  const constructor: unknown = Object.getOwnPropertyDescriptor(prototype, 'constructor')?.value;
+  return (
+    typeof constructor === 'function' &&
+    Object.getOwnPropertyDescriptor(constructor, 'prototype')?.value === prototype &&
+    Function.prototype.toString.call(constructor) === objectConstructorSource
+  );
+}
+
+function isFlatRecord(
+  value: unknown,
+  realm: 'local' | 'any' = 'local',
+): value is Readonly<Record<string, unknown>> {
   if (typeof value !== 'object' || value === null || Array.isArray(value) === true) {
     return false;
   }
-  const prototype: unknown = Object.getPrototypeOf(value);
+  const prototype = Reflect.getPrototypeOf(value);
+  if (realm === 'any') return isRecordPrototype(prototype);
   return prototype === null || prototype === Object.prototype;
 }
 
@@ -275,6 +304,27 @@ function createRequestHeaders(
   return headers;
 }
 
+function serializeForm(body: unknown, definition: FormDefinition): string {
+  if (isFlatRecord(body, 'any') === false) throw new TypeError('Expected a form request body');
+  const form = new URLSearchParams();
+  let count = 0;
+  for (const { name, required } of definition.fields) {
+    const value = parameterValue(body, name);
+    if (value === undefined && required === false) continue;
+    if (typeof value !== 'string') throw new TypeError(`Form field "${name}" must be a string`);
+    // In Unicode mode a valid pair matches a single supplementary code point.
+    if (/[\uD800-\uDFFF]/u.test(value)) {
+      throw new TypeError(`Form field "${name}" must be well-formed Unicode`);
+    }
+    form.append(name, value);
+    count++;
+  }
+  if (count < definition.minProperties || count > definition.maxProperties) {
+    throw new TypeError('Invalid number of form fields');
+  }
+  return form.toString();
+}
+
 function prepareRequest(
   client: Client,
   operation: RequestDefinition,
@@ -285,7 +335,22 @@ function prepareRequest(
   const url = createRequestUrl(baseUrl, operation, input);
   const headers = createRequestHeaders(operation, input, options?.headers);
   const request: RequestInit = { ...options, method: operation.method, headers };
-  if (input.body === undefined) {
+  const form = operation.requestBody?.form;
+  if (form !== undefined) {
+    const suppliedContentType = headers.get('content-type');
+    if (
+      suppliedContentType !== null &&
+      /^application\/x-www-form-urlencoded(?:\s*;\s*charset\s*=\s*(?:"utf-8"|utf-8))?$/iu.test(
+        suppliedContentType,
+      ) === false
+    ) {
+      throw new TypeError(
+        'Form request body requires an application/x-www-form-urlencoded Content-Type',
+      );
+    }
+    headers.set('content-type', 'application/x-www-form-urlencoded');
+    request.body = serializeForm(input.body, form);
+  } else if (input.body === undefined) {
     if (operation.requestBody?.required === true) {
       throw new TypeError('Missing JSON request body');
     }

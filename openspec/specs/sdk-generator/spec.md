@@ -243,3 +243,73 @@ Standalone Rust clients SHALL support a JSON string chosen from one pattern bran
 
 - **WHEN** a literal also matches the pattern or the generator cannot establish disjointness
 - **THEN** the generator reports the ambiguous branch before writing output
+
+### Requirement: SDK-REQ-012 Generate URL-encoded form requests
+
+The generator SHALL support a required POST body with only `application/x-www-form-urlencoded` and a closed object of declared string fields for Fetch and standalone Rust transports.
+
+#### Scenario: SDK-SCN-033 Serialize a string form
+
+- **WHEN** a caller supplies required strings and a subset of optional strings, including an empty string
+- **THEN** the generated client sends the declared fields in normalized schema order, omits absent fields and sets the form content type once
+- **AND** names and values use UTF-8 form encoding with spaces as plus signs and literal plus signs escaped
+- **AND** query parameters stay in the URL while form values stay in the body
+
+#### Scenario: SDK-SCN-034 Preserve validation and transport behavior
+
+- **WHEN** a supported client prepares a form operation alongside a JSON operation
+- **THEN** JSON requests and response decoding retain their existing behavior
+- **AND** strict Rust validation checks the logical form before sending and the ureq adapter can borrow the same bytes again
+
+#### Scenario: SDK-SCN-035 Reject unsupported form contracts
+
+- **WHEN** a form uses mixed media, a custom encoding, an open object, a non-string field, an optional body, a method other than POST or the external Rust transport
+- **THEN** generation fails before changing output files and identifies the operation
+
+### Requirement: SDK-REQ-013 Preserve form inputs across supported clients
+
+The generator SHALL preserve valid strings across runtimes and avoid unnecessary serialization of form data.
+
+#### Scenario: SDK-SCN-036 Accept a plain record from another JavaScript realm
+
+- **WHEN** a caller supplies a plain form object created in another realm
+- **THEN** Fetch serializes its own declared fields as it does for a local record
+- **AND** arrays and class instances are rejected
+
+#### Scenario: SDK-SCN-037 Protect opaque strings
+
+- **WHEN** a form name or value contains an isolated UTF-16 surrogate
+- **THEN** generation rejects an invalid field name and the runtime rejects an invalid value before dispatch without exposing it in diagnostics
+- **AND** supplementary characters encoded by valid surrogate pairs retain their value
+
+#### Scenario: SDK-SCN-038 Delegate Rust form encoding
+
+- **WHEN** a Rust client sends a form
+- **THEN** the form_urlencoded serializer encodes the fields for each standalone transport
+- **AND** clients without form operations keep their existing dependency requirements
+
+#### Scenario: SDK-SCN-039 Validate a form before encoding
+
+- **WHEN** a strict Rust client prepares a form
+- **THEN** it validates the logical object without writing or reparsing a JSON byte buffer
+- **AND** malformed fields and object constraints fail before dispatch without exposing input values
+
+### Requirement: SDK-REQ-014 Enforce Fetch form size constraints
+
+Fetch clients SHALL check minProperties and maxProperties on the encoded set of declared form fields.
+
+#### Scenario: SDK-SCN-040 Check form size before dispatch
+
+- **WHEN** a caller supplies fewer or more fields than a form permits
+- **THEN** both Fetch call variants fail before request hooks and transport, without revealing field values
+- **AND** only declared fields with a supplied string count, including empty strings
+
+### Requirement: SDK-REQ-015 Detect impossible form field counts
+
+The generator SHALL reject form field count bounds that cannot be satisfied with the declared writable fields.
+
+#### Scenario: SDK-SCN-041 Check writable field counts
+
+- **WHEN** a form requires more fields than it permits, more than can be sent, or fewer than the required fields allow
+- **THEN** generation fails before changing either output and identifies the operation
+- **AND** a permissive upper bound exceeding the total field count remains valid

@@ -62,6 +62,42 @@ void test('shape remains the default and strict checks are shared across equal b
   }
 });
 
+// SDK-SCN-038, SDK-SCN-039
+void test('only form modules need the serializer and strict forms avoid a JSON byte buffer', () => {
+  const schema = {
+    type: 'object',
+    additionalProperties: false,
+    required: ['name'],
+    properties: { name: { type: 'string', minLength: 1 } },
+  } as const;
+  const op = operation(schema);
+  const form: Operation = {
+    ...op,
+    requestBody: {
+      required: true,
+      schema,
+      form: { fields: [{ name: 'name', required: true }], minProperties: 0, maxProperties: 1 },
+    },
+    responses: [{ status: '204', representations: [{ kind: 'empty' }] }],
+  };
+  for (const transport of ['portable', 'ureq', 'reqwest'] as const) {
+    const query: Operation = {
+      ...op,
+      parameters: [{ name: 'filter', in: 'query', required: false, schema: { type: 'string' } }],
+    };
+    assert.doesNotMatch(renderRust([query], { transport }), /form_urlencoded::/u);
+    const shape = renderRust([form], { transport });
+    assert.match(shape, /form_urlencoded::Serializer::new/u);
+    assert.doesNotMatch(shape, /serde_json::to_value|jsonschema::/u);
+    const strict = renderRust([form], { transport, validation: 'strict' });
+    assert.match(
+      strict,
+      /serde_json::to_value\(body\)[\s\S]*_validate_value\(&[\s\S]*form\.append_pair/u,
+    );
+    assert.doesNotMatch(strict, /serde_json::to_vec\(body\)|_validate_json\(/u);
+  }
+});
+
 // SDK-SCN-024
 void test('embed only validation keywords without deleting similarly named fields', () => {
   const schema = { type: 'string', pattern: '^(?:abc|xyz)-[0-9]{2}$' } as const;

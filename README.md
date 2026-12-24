@@ -17,10 +17,10 @@ The generated clients also check responses at runtime. For example, the TypeScri
 In your application directory, install the [npm package](https://www.npmjs.com/package/@vitaliy.ryaboy/openapi-sdk-generator) as a development dependency. The generator requires **Node.js 26.15.1 or newer**.
 
 ```sh
-npm install --save-dev --save-exact @vitaliy.ryaboy/openapi-sdk-generator@0.3.0
+npm install --save-dev --save-exact @vitaliy.ryaboy/openapi-sdk-generator@0.4.0
 ```
 
-Save the [observatory example](https://raw.githubusercontent.com/rvitaliy/openapi-sdk-generator/v0.3.0/examples/observatory.yaml) as `openapi.yaml` or use your own OpenAPI document. Generate the default TypeScript client in a dedicated directory.
+Save the [observatory example](https://raw.githubusercontent.com/rvitaliy/openapi-sdk-generator/v0.4.0/examples/observatory.yaml) as `openapi.yaml` or use your own OpenAPI document. Generate the default TypeScript client in a dedicated directory.
 
 ```sh
 npx openapi-client --input ./openapi.yaml --output ./generated
@@ -77,7 +77,7 @@ The command exits with a nonzero status if files are missing, have changed or co
 
 ## Rust and combined output
 
-The [Rust profile](#compatibility) supports static paths, so the observatory example with `/stars/{id}` is TypeScript-only. Save the [weather stations example](https://raw.githubusercontent.com/rvitaliy/openapi-sdk-generator/v0.3.0/examples/stations.yaml) as `stations.yaml` to try both targets. It defines a GET and a JSON POST on `/stations`.
+The [Rust profile](#compatibility) supports static paths, so the observatory example with `/stars/{id}` is TypeScript-only. Save the [weather stations example](https://raw.githubusercontent.com/rvitaliy/openapi-sdk-generator/v0.4.0/examples/stations.yaml) as `stations.yaml` to try both targets. It defines a GET and a JSON POST on `/stations`.
 
 ```sh
 # Generate a module for a Rust crate.
@@ -140,7 +140,7 @@ let bytes = response.body_mut().with_config().limit(1_048_576).read_to_vec()?;
 let station = api::decode_get_stations(status, &bytes);
 ```
 
-`as_ureq_request` replaces the base path and query, rejects embedded credentials and sets the JSON content type for POSTs. Each attempt borrows the same serialized bytes from `prepared`. Only retry when the operation is safe to repeat. See the [loopback tests](tests/rust/consumer/ureq.rs) for typed errors, redirects and retries.
+`as_ureq_request` replaces the base path and query, rejects embedded credentials and sets the content type for JSON or form POSTs. Each attempt borrows the same serialized bytes from `prepared`. Only retry when the operation is safe to repeat. See the [loopback tests](tests/rust/consumer/ureq.rs) for typed errors, redirects and retries.
 
 For authentication, make `request` mutable and insert a sensitive header with `request.headers_mut()`. Keep automatic redirects disabled when sending credentials and check the destination before forwarding custom headers. Avoid logging the request because the query and body can contain sensitive data.
 
@@ -151,7 +151,7 @@ npx openapi-client --target rust --rust-transport portable \
   --input ./stations.yaml --output ./src/api
 ```
 
-In the ESM API, set `rust: { transport: 'portable' }`. The resulting module needs only serde 1 with `derive` and serde_json 1. It works in synchronous code without reqwest, Tokio or TLS.
+In the ESM API, set `rust: { transport: 'portable' }`. For this JSON example the module needs only serde 1 with `derive` and serde_json 1. It works in synchronous code without reqwest, Tokio or TLS.
 
 ```rust
 let station = api::CreateStationRequest { name: "Hill", active: true };
@@ -162,7 +162,34 @@ let bytes = request.body.as_deref().unwrap();
 assert_eq!(serde_json::from_slice::<serde_json::Value>(bytes).unwrap()["name"], "Hill");
 ```
 
-`PreparedRequest` owns the path including the encoded query, declared headers and optional JSON bytes. Choose a trusted origin, add credentials and set `Content-Type: application/json` when sending JSON. Apply your own timeout and retry policy. When a retry is safe, reuse the same bytes. Treat headers and body as sensitive. See the [synchronous consumer tests](tests/rust/consumer/portable.rs).
+`PreparedRequest` owns the path including the encoded query, headers and optional body bytes. Choose a trusted origin, add credentials and set `Content-Type: application/json` when sending JSON. Form requests already carry their content type in `headers`. Apply your own timeout and retry policy. When a retry is safe, reuse the same bytes. Treat headers and body as sensitive. See the [synchronous consumer tests](tests/rust/consumer/portable.rs).
+
+### Send a URL-encoded form
+
+Declare a required POST body with a single media type. Fetch, reqwest, ureq and portable clients select the encoder from the contract. For Rust modules containing form requests, add `form_urlencoded = "1.2"` to your Cargo dependencies. JSON and query-only modules keep their existing dependencies.
+
+```yaml
+requestBody:
+  required: true
+  content:
+    application/x-www-form-urlencoded:
+      schema:
+        type: object
+        additionalProperties: false
+        required: [code, grant_type]
+        properties:
+          code: { type: string, minLength: 1 }
+          grant_type: { const: authorization_code }
+          scope: { type: string }
+```
+
+Pass plain strings. For example, `code` set to `a+b c` produces `code=a%2Bb+c&grant_type=authorization_code` when the caller supplies the declared grant type and omits `scope`. An empty scope adds `&scope=`. Only declared fields enter the body, in normalized property order. Query parameters remain in the URL. Fetch exposes the encoded string to `beforeRequest`, so avoid logging it.
+
+Use a flat, closed object with string fields, including string constants and enums. The generator rejects nested values, nullable fields, arrays, multiple representations, custom `encoding` and form operations selected for the external Rust adapter. In strict Rust mode the builder checks the logical object directly before encoding, without a JSON byte round trip.
+
+Fetch accepts plain records from other JavaScript realms, such as an iframe. It rejects strings containing unpaired UTF-16 surrogates before sending the request so the encoder cannot silently replace them. Both Fetch call variants enforce `minProperties` and `maxProperties` on the fields sent. Use a request body guard to validate untrusted input against the full schema.
+
+The [sample token exchange](tests/rust/consumer/contracts.yaml) and [Rust caller](tests/rust/consumer/form.rs) show a form with a JSON response. The application still handles the authorization flow, PKCE verifier, credential storage, token checks and expiration.
 
 ### Decode an HTTP response
 
@@ -195,7 +222,7 @@ In this mode all request builders return a `Result` with `PrepareError`. For exa
 
 The generated module uses [jsonschema](https://docs.rs/jsonschema/0.67.0/jsonschema/) with Draft 2020-12 and format checks enabled. It embeds the resolved request and response schemas, builds each distinct validator on first use and reuses it. Validation runs synchronously with external retrieval disabled. The portable client needs no HTTP, TLS or Tokio dependency. Shape mode needs no jsonschema dependency.
 
-Validation covers JSON bodies, query parameters, headers and typed text responses, including modeled HTTP errors. It checks bounds, multiples, lengths, uniqueness, object property counts, literals, patterns and formats across nested references, nullable fields, maps and variants. For example, `^[A-Z]{2}-[0-9]+$` matches a complete identifier and `format: date` rejects `2023-02-29`. See the [executable examples](tests/rust/consumer/validation.rs).
+Validation covers JSON bodies, form objects, query parameters, headers and typed text responses, including modeled HTTP errors. It checks bounds, multiples, lengths, uniqueness, object property counts, literals, patterns and formats across nested references, nullable fields, maps and variants. For example, `^[A-Z]{2}-[0-9]+$` matches a complete identifier and `format: date` rejects `2023-02-29`. See the [executable examples](tests/rust/consumer/validation.rs).
 
 Checks run in generated request builders and decoders. Serializing a DTO directly with Serde bypasses them. JSON validation reads a temporary `serde_json::Value`. The client reuses serialized request bytes and decodes responses from the original bytes to preserve Serde's duplicate-field errors. Bound the body size before decoding.
 
@@ -268,7 +295,7 @@ Use trusted contracts with unique operation IDs and local schema references. The
 
 **TypeScript** output targets ES2022 and uses ESM. The client expects Fetch, URL and AbortSignal APIs, plus Blob or ReadableStream for binary or streaming operations.
 
-**Rust** supports static GET and required JSON POST operations with lower camel case operation IDs. The reqwest, ureq and portable profiles share these rules.
+**Rust** supports static GET and required POST operations with JSON or [URL-encoded forms](#send-a-url-encoded-form) and lower camel case operation IDs. The reqwest, ureq and portable profiles share these rules.
 
 - Literal dots in paths are supported. Path templates, traversal segments, encoded or ambiguous paths are rejected. Header and form-style query parameters can be required or optional strings. Rust-only selection skips unrelated operations and unused components.
 - Local `#/components/schemas/Name` references can appear inside properties, arrays, maps and composition branches. Compatible `allOf` refinements can supply a required discriminator. A nullable union can wrap a referenced or inline set of disjoint object variants. Recursive references and ambiguous request or success alternatives fail generation.
@@ -294,7 +321,7 @@ permissions:
 ```
 
 ```sh
-pnpm add -D --save-exact @vitaliy.ryaboy/openapi-sdk-generator@0.3.0
+pnpm add -D --save-exact @vitaliy.ryaboy/openapi-sdk-generator@0.4.0
 pnpm exec openapi-client --input ./openapi.yaml --output ./generated
 ```
 
@@ -306,9 +333,9 @@ pnpm exec openapi-client --input ./openapi.yaml --output ./generated
 Download the tarball and checksum from [GitHub Releases](https://github.com/rvitaliy/openapi-sdk-generator/releases) and verify the download before installing it.
 
 ```sh
-gh release download v0.3.0 --repo rvitaliy/openapi-sdk-generator --pattern '*.tgz' --pattern SHA256SUMS
+gh release download v0.4.0 --repo rvitaliy/openapi-sdk-generator --pattern '*.tgz' --pattern SHA256SUMS
 shasum -a 256 --check SHA256SUMS
-npm install --save-dev ./vitaliy.ryaboy-openapi-sdk-generator-0.3.0.tgz
+npm install --save-dev ./vitaliy.ryaboy-openapi-sdk-generator-0.4.0.tgz
 ```
 
 Keep the archive available to consumers of a local file dependency. You can also inspect the package on [npmx](https://npmx.dev/package/@vitaliy.ryaboy/openapi-sdk-generator).

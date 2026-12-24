@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
+import { runInNewContext } from 'node:vm';
 import { generateClient } from '../../src/index.ts';
 import type {
   CallOptions,
@@ -18,6 +19,7 @@ type Operation<T> = (client: Client, input: OperationInput, options?: CallOption
 type Checked = Operation<HttpResponse | InvalidResponse>;
 
 const json = 'application/json';
+const form = 'application/x-www-form-urlencoded';
 const stream = 'text/event-stream';
 const binary = 'application/octet-stream';
 const observation = {
@@ -49,6 +51,27 @@ const document = {
         },
       },
     },
+    '/filters': {
+      post: {
+        operationId: 'saveFilter',
+        parameters: [{ in: 'query', name: 'scope', schema: { type: 'string' } }],
+        requestBody: {
+          required: true,
+          content: { [form]: { schema: { $ref: '#/components/schemas/Filter' } } },
+        },
+        responses: { 200: observation },
+      },
+    },
+    '/selection': {
+      post: {
+        operationId: 'selectFilter',
+        requestBody: {
+          required: true,
+          content: { [form]: { schema: { $ref: '#/components/schemas/Selection' } } },
+        },
+        responses: { 200: observation },
+      },
+    },
     '/sky/{star}': {
       get: {
         operationId: 'readSky',
@@ -57,6 +80,30 @@ const document = {
           200: { description: 'Feed or image', content: { [stream]: {}, [binary]: {} } },
         },
       },
+    },
+  },
+  components: {
+    schemas: {
+      Filter: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['mode', 'sky + α', 'id'],
+        properties: {
+          'sky + α': { $ref: '#/components/schemas/Target' },
+          note: { type: 'string' },
+          mode: { const: 'save' },
+          id: { type: 'string', readOnly: true },
+          lens: { enum: ['wide', 'narrow'] },
+        },
+      },
+      Selection: {
+        type: 'object',
+        additionalProperties: false,
+        minProperties: 1,
+        maxProperties: 1,
+        properties: { note: { type: 'string' }, lens: { type: 'string' } },
+      },
+      Target: { type: 'string', minLength: 1 },
     },
   },
 };
@@ -68,17 +115,175 @@ void test('generated Fetch transport', async (t) => {
   const output = join(dir, 'client');
   await writeFile(join(dir, 'package.json'), '{"type":"module"}');
   await writeFile(input, JSON.stringify(document));
-  await generateClient({ input, output });
+  await generateClient({ input, output, requestBodyGuards: ['saveFilter'] });
   const sdk = (await import(pathToFileURL(join(output, 'index.ts')).href)) as {
     createClient: typeof createClient;
     observe: Checked;
     observeRaw: Operation<Response>;
     readSky: Checked;
+    saveFilter: Checked;
+    saveFilterRaw: Operation<Response>;
+    selectFilter: Checked;
+    selectFilterRaw: Operation<Response>;
   };
   const baseUrl = 'https://sky.invalid/lab';
   const target = { body: 'Vega', headers: { 'X-Lens': 'wide' } };
   const clientFor = (response: Response) =>
     sdk.createClient({ baseUrl, fetch: async () => response });
+
+  await t.test(
+    'SDK-SCN-033 and SDK-SCN-034: send a form through raw and checked Fetch operations',
+    async () => {
+      const { isSaveFilterBody }: { isSaveFilterBody: (body: unknown) => boolean } = await import(
+        pathToFileURL(join(output, 'operations', 'saveFilter.js')).href
+      );
+      const body = { note: '', 'sky + α': 'A+B & é=~*%', mode: 'save' };
+      const query = { scope: 'night sky' };
+      assert.equal(isSaveFilterBody(body), true);
+      assert.equal(isSaveFilterBody({ ...body, 'sky + α': '' }), false);
+      assert.equal(isSaveFilterBody({ ...body, lens: 'other' }), false);
+      assert.equal(isSaveFilterBody({ ...body, extra: 'private' }), false);
+      assert.equal(isSaveFilterBody({ ...body, id: 'hidden' }), false);
+      const expected = 'mode=save&note=&sky+%2B+%CE%B1=A%2BB+%26+%C3%A9%3D%7E*%25';
+      const captured = '2024-02-29T18:35:10Z';
+      const client = sdk.createClient({
+        baseUrl,
+        beforeRequest: ({ serializedBody }) => {
+          assert.equal(serializedBody, expected);
+        },
+        fetch: async (url, init) => {
+          const request = new Request(url, init);
+          assert.equal(request.method, 'POST');
+          assert.equal(request.url, baseUrl + '/filters?scope=night%20sky');
+          assert.equal(request.headers.get('content-type'), form);
+          assert.equal(await request.text(), expected);
+          return Response.json({ captured });
+        },
+      });
+      const result = await sdk.saveFilter(client, { body, query });
+      assert.equal(result.kind, 'http');
+      assert.deepEqual(result.body, { captured });
+      const raw = await sdk.saveFilterRaw(
+        client,
+        { body: { ...body, id: 'hidden', extra: 'private' }, query },
+        { headers: { 'Content-Type': form + '; charset=UTF-8' } },
+      );
+      assert.equal(raw.bodyUsed, false);
+      assert.deepEqual(await raw.json(), { captured });
+      const invalid = await sdk.saveFilter(clientFor(Response.json({})), { body });
+      assert.equal(invalid.kind, 'invalid-response');
+      assert.equal(invalid.reason, 'schema');
+    },
+  );
+
+  await t.test('SDK-SCN-040: count only the declared fields sent in a form', async () => {
+    const client = sdk.createClient({
+      baseUrl,
+      beforeRequest: () => assert.fail('Unexpected request hook'),
+      fetch: async () => assert.fail('Unexpected dispatch'),
+    });
+    for (const operation of [sdk.selectFilter, sdk.selectFilterRaw]) {
+      for (const body of [{}, { extra: 'private' }, { note: 'private', lens: '' }]) {
+        await assert.rejects(operation(client, { body }), {
+          name: 'TypeError',
+          message: 'Invalid number of form fields',
+        });
+      }
+    }
+    const valid = sdk.createClient({
+      baseUrl,
+      fetch: async (url, init) => {
+        assert.equal(await new Request(url, init).text(), 'note=');
+        return new Response();
+      },
+    });
+    await sdk.selectFilterRaw(valid, { body: { note: '', lens: undefined, extra: 'ignored' } });
+  });
+
+  await t.test('SDK-SCN-036: accept only plain records as forms across realms', async () => {
+    const body = { mode: 'save', 'sky + α': 'Vega', extra: 'private' };
+    const foreign: unknown = runInNewContext('JSON.parse(json)', { json: JSON.stringify(body) });
+    const client = sdk.createClient({
+      baseUrl,
+      fetch: async (url, init) => {
+        assert.equal(await new Request(url, init).text(), 'mode=save&sky+%2B+%CE%B1=Vega');
+        return new Response();
+      },
+    });
+    await sdk.saveFilterRaw(client, { body: foreign });
+    await sdk.saveFilterRaw(client, { body: { __proto__: null, ...body } });
+    const unsupported = runInNewContext('[[], new Date(), new (class Filter {})()]') as object[];
+    const custom = { __proto__: { __proto__: null, constructor: Object } };
+    for (const instance of [...unsupported, [], new Map(), new (class Filter {})(), custom]) {
+      await assert.rejects(
+        sdk.saveFilterRaw(client, { body: Object.assign(instance, body) }),
+        /Expected a form request body/u,
+      );
+    }
+    await assert.rejects(
+      sdk.saveFilterRaw(client, { body, query: { scope: foreign } }),
+      /Parameter "scope"/u,
+    );
+  });
+
+  await t.test(
+    'SDK-SCN-037: preserve supplementary characters and reject isolated surrogates',
+    async () => {
+      const body = { mode: 'save', 'sky + α': '🌌' };
+      const client = sdk.createClient({
+        baseUrl,
+        beforeRequest: () => assert.fail('Unexpected request hook'),
+        fetch: async () => assert.fail('Unexpected dispatch'),
+      });
+      for (const operation of [sdk.saveFilter, sdk.saveFilterRaw]) {
+        for (const note of ['private\ud800', '\udfffprivate', 'private\ud800🌌']) {
+          await assert.rejects(operation(client, { body: { ...body, note } }), {
+            name: 'TypeError',
+            message: 'Form field "note" must be well-formed Unicode',
+          });
+        }
+      }
+      const valid = sdk.createClient({
+        baseUrl,
+        fetch: async (url, init) => {
+          assert.equal(
+            await new Request(url, init).text(),
+            'mode=save&sky+%2B+%CE%B1=%F0%9F%8C%8C',
+          );
+          return new Response();
+        },
+      });
+      await sdk.saveFilterRaw(valid, { body });
+    },
+  );
+
+  await t.test('rejects malformed forms and conflicting headers before dispatch', async () => {
+    const client = sdk.createClient({
+      baseUrl,
+      fetch: async () => assert.fail('Unexpected dispatch'),
+    });
+    const body = { 'sky + α': 'private', mode: 'save' };
+    for (const invalid of [
+      undefined,
+      null,
+      [],
+      {},
+      { mode: 'save' },
+      { ...body, lens: ['private'] },
+    ]) {
+      await assert.rejects(sdk.saveFilter(client, { body: invalid }), (error: unknown) => {
+        assert.ok(error instanceof TypeError);
+        assert.doesNotMatch(error.message, /private/u);
+        return true;
+      });
+    }
+    for (const value of [json, form + '; charset=latin1', form + ', ' + form]) {
+      await assert.rejects(
+        sdk.saveFilterRaw(client, { body }, { headers: { 'Content-Type': value } }),
+        /application\/x-www-form-urlencoded Content-Type/u,
+      );
+    }
+  });
 
   await t.test(
     'serializes JSON and validates both variants of a shared response type',

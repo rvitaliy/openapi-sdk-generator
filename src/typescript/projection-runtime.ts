@@ -1,4 +1,5 @@
 import {
+  isRecordPrototype,
   normalizedMediaType,
   permitsBody,
   selectResponseVariant,
@@ -27,22 +28,6 @@ export type ProjectionPlan = {
   readonly responses: Readonly<Record<string, Readonly<Record<string, number>>>>;
   readonly nodes: readonly ProjectionNode[];
 };
-
-const objectConstructorSource = Function.prototype.toString.call(Object);
-
-function isRecordPrototype(prototype: object | null): boolean {
-  if (prototype === null || prototype === Object.prototype) return true;
-  if (Reflect.getPrototypeOf(prototype) !== null) return false;
-
-  // A foreign Object.prototype belongs to its own native Object constructor.
-  // Descriptors let us check that relationship without invoking accessors.
-  const constructor: unknown = Object.getOwnPropertyDescriptor(prototype, 'constructor')?.value;
-  return (
-    typeof constructor === 'function' &&
-    Object.getOwnPropertyDescriptor(constructor, 'prototype')?.value === prototype &&
-    Function.prototype.toString.call(constructor) === objectConstructorSource
-  );
-}
 
 function projectObject(
   body: object,

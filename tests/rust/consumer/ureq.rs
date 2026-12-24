@@ -2,6 +2,7 @@
 #[cfg_attr(feature = "strict", path = "../../../.local/rust-ureq-strict/mod.rs")]
 #[cfg_attr(not(feature = "strict"), path = "../../../.local/rust-ureq/mod.rs")]
 mod api;
+mod form;
 
 use api::{PrepareError, RawResponse, SendBatchOutcome as Batch};
 use std::collections::HashMap;
@@ -57,6 +58,40 @@ fn validate_before_sending() {
     }
 }
 
+// SDK-SCN-034, SDK-SCN-039
+#[test]
+fn validate_the_logical_form_before_transport() {
+    for (body, keyword) in [
+        (
+            api::ExchangeCodeRequest {
+                code: "☃",
+                ..form::request()
+            },
+            "minLength",
+        ),
+        (
+            api::ExchangeCodeRequest {
+                audience: Some("private"),
+                scope: Some("read"),
+                ..form::request()
+            },
+            "maxProperties",
+        ),
+    ] {
+        let prepared = api::exchange_code(&body, form::query());
+        if cfg!(feature = "strict") {
+            let Err(PrepareError::Json(error)) = prepared else {
+                panic!("Expected a validation error");
+            };
+            let message = error.to_string();
+            assert!(message.contains(keyword));
+            assert!(!message.contains("private") && !message.contains('☃'));
+        } else {
+            assert!(prepared.is_ok());
+        }
+    }
+}
+
 // SDK-SCN-030
 #[test]
 fn check_nullable_string_choices_by_validation_mode() {
@@ -92,24 +127,37 @@ fn reply(listener: &TcpListener, target: &str, body: &[u8], status: &str, payloa
     let mut reader = BufReader::new(&stream);
     let mut lines = reader.by_ref().lines().map(Result::unwrap);
     assert_eq!(lines.next().unwrap(), format!("{target} HTTP/1.1"));
+    let mut content_types = 0;
     let headers: HashMap<_, _> = lines
         .take_while(|line| !line.is_empty())
         .map(|line| {
             let (name, value) = line.split_once(':').unwrap();
+            if name.eq_ignore_ascii_case("content-type") {
+                content_types += 1;
+            }
             (name.to_ascii_lowercase(), value.trim().to_owned())
         })
         .collect();
-    assert!(headers["authorization"] == "Synthetic");
+    if target.starts_with("POST /token?") {
+        assert!(!headers.contains_key("authorization"));
+    } else {
+        assert_eq!(headers["authorization"], "Synthetic");
+    }
     assert!(!headers.contains_key("transfer-encoding"));
     if body.is_empty() {
-        assert!(!headers.contains_key("content-type"));
+        assert_eq!(content_types, 0);
         assert!(
             headers
                 .get("content-length")
                 .is_none_or(|value| value == "0")
         );
     } else {
-        assert_eq!(headers["content-type"], "application/json");
+        assert_eq!(content_types, 1);
+        let content_type = match target {
+            "POST /token?region=a+%2Bb" => form::CONTENT_TYPE,
+            _ => "application/json",
+        };
+        assert_eq!(headers["content-type"], content_type);
         if target == "POST /batches" {
             assert!(headers["x-trace"] == "example");
         }
@@ -130,6 +178,10 @@ fn send(agent: &Agent, mut request: Request<Option<&[u8]>>, check: impl FnOnce(&
     let mut auth = HeaderValue::from_static("Synthetic");
     auth.set_sensitive(true);
     request.headers_mut().insert("authorization", auth);
+    dispatch(agent, request, check);
+}
+
+fn dispatch(agent: &Agent, request: Request<Option<&[u8]>>, check: impl FnOnce(&RawResponse<'_>)) {
     let (parts, mut body) = api::send_ureq(agent, request).unwrap().into_parts();
     let bytes = body.with_config().limit(1024).read_to_vec().unwrap();
     let headers: Vec<_> = parts
@@ -176,6 +228,13 @@ fn send_and_retry_with_a_caller_configured_agent() {
             "303 See Other\r\nLocation: /results/1",
             "",
         );
+        reply(
+            &listener,
+            "POST /token?region=a+%2Bb",
+            form::BODY.as_bytes(),
+            "200 OK",
+            form::RESPONSE,
+        );
     });
     let agent: Agent = Agent::config_builder()
         .proxy(None)
@@ -219,6 +278,22 @@ fn send_and_retry_with_a_caller_configured_agent() {
             Ok(api::SearchCatalogOutcome::Status303)
         ));
         assert_eq!(raw.header("location"), Some(b"/results/1".as_slice()));
+    });
+    // SDK-SCN-033, SDK-SCN-034
+    let form = api::exchange_code(&form::request(), form::query()).unwrap();
+    let prepare = || {
+        let request = form.as_ureq_request(&base).unwrap();
+        assert_eq!(request.headers().get_all("content-type").iter().count(), 1);
+        assert!(std::ptr::eq(
+            request.body().unwrap(),
+            form.body.as_deref().unwrap()
+        ));
+        request
+    };
+    drop(prepare());
+    dispatch(&agent, prepare(), |raw| {
+        let result = api::decode_exchange_code(raw.status, raw.bytes).unwrap();
+        assert_eq!(result.token_type, "Bearer");
     });
     server.join().unwrap();
 }

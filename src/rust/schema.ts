@@ -1,4 +1,5 @@
 import { isDeepStrictEqual } from 'node:util';
+import { applicationJson, formUrlEncoded } from '../core/contract.ts';
 import type {
   Operation,
   Schema,
@@ -356,6 +357,12 @@ function normalizer(schemas: SchemaComponents, id: string, direction: 'request' 
   };
 }
 
+export function requestSchemaPointer(operation: Operation) {
+  const at = pointer(pointer('#/paths', operation.path), operation.method.toLowerCase());
+  const media = operation.requestBody?.form ? formUrlEncoded : applicationJson;
+  return pointer(at + '/requestBody/content', media) + '/schema';
+}
+
 export function normalizeRustOperation(operation: Operation, schemas: SchemaComponents): Operation {
   const request = normalizer(schemas, operation.id, 'request');
   const response = normalizer(schemas, operation.id, 'response');
@@ -372,10 +379,7 @@ export function normalizeRustOperation(operation: Operation, schemas: SchemaComp
       : {
           requestBody: {
             ...requestBody,
-            schema: request(
-              requestBody.schema,
-              at + '/requestBody/content/application~1json/schema',
-            ),
+            schema: request(requestBody.schema, requestSchemaPointer(operation)),
           },
         }),
     responses: operation.responses.map(({ status, representations }) => {

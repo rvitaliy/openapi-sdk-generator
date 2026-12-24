@@ -23,6 +23,7 @@ import type {
   Representation,
   Schema,
   SchemaComponents,
+  SchemaObject,
   StatusResponse,
 } from './model.ts';
 
@@ -97,6 +98,7 @@ const runtimeExports = new Set([
   'with',
 ]);
 export const applicationJson = 'application/json';
+export const formUrlEncoded = 'application/x-www-form-urlencoded';
 export const bodylessStatuses = ['204', '205', '304'];
 const fieldName = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/u;
 const ignoredHeaderParameters = new Set(['accept', 'authorization', 'content-type']);
@@ -300,6 +302,82 @@ function getParameters(
     .map(([, parameter]) => parameter);
 }
 
+function isSimpleSchema(schema: Schema): schema is SchemaObject {
+  return (
+    typeof schema === 'object' &&
+    schema.allOf === undefined &&
+    schema.oneOf === undefined &&
+    schema.anyOf === undefined &&
+    schema.not === undefined
+  );
+}
+
+function getFormDefinition(
+  document: OpenApiDocument,
+  checkSchema: CheckSchema,
+  schemas: SchemaComponents,
+  schema: Schema,
+  location: string,
+  operationId: string,
+) {
+  const root = resolveReference(document, 'schemas', schema, location, operationId);
+  checkSchema(root.value, root.location, operationId);
+  const form =
+    root.value === schema
+      ? schema
+      : projectSchema(root.value, 'request', schemas, { location: root.location, operationId });
+  if (
+    !isSimpleSchema(form) ||
+    form.type !== 'object' ||
+    form.additionalProperties !== false ||
+    form.properties === undefined ||
+    form.const !== undefined ||
+    form.enum !== undefined
+  )
+    fail('Expected a closed form object with declared string fields', root.location, operationId);
+
+  const required = new Set(form.required);
+  const fields = [];
+  for (const [name, field] of Object.entries(form.properties)) {
+    if (field === false) continue; // Request projection removes read-only properties.
+    if (!name.isWellFormed())
+      fail('Invalid Unicode in form field name', pointer(root.location, 'properties'), operationId);
+    const at = pointer(pointer(root.location, 'properties'), name);
+    const target = resolveReference(document, 'schemas', field, at, operationId);
+    checkSchema(target.value, target.location, operationId);
+    const value = target.value;
+    if (
+      !isSimpleSchema(value) ||
+      (value.type !== undefined && value.type !== 'string') ||
+      (value.const !== undefined && typeof value.const !== 'string') ||
+      (value.enum !== undefined && !value.enum.every((item) => typeof item === 'string')) ||
+      (value.type === undefined && value.const === undefined && value.enum === undefined)
+    )
+      fail('Expected a string form field', at, operationId);
+    if (
+      (typeof value.const === 'string' && !value.const.isWellFormed()) ||
+      value.enum?.some((item) => typeof item === 'string' && !item.isWellFormed())
+    )
+      fail('Invalid Unicode in form literal', at, operationId);
+    fields.push({ name, required: required.has(name) });
+    required.delete(name);
+  }
+  if (fields.length === 0 || required.size !== 0)
+    fail(
+      'Expected a non-empty form with every required property declared',
+      root.location,
+      operationId,
+    );
+  const { minProperties = 0, maxProperties = fields.length } = form;
+  if (
+    minProperties > maxProperties ||
+    minProperties > fields.length ||
+    maxProperties < (form.required?.length ?? 0)
+  )
+    fail('Invalid form field counts', root.location, operationId);
+  return { fields, minProperties, maxProperties };
+}
+
 function getRequestBody(
   document: OpenApiDocument,
   checkSchema: CheckSchema,
@@ -329,26 +407,40 @@ function getRequestBody(
     fail('Expected request content', contentLocation, operationId);
   const mediaTypes = Object.keys(body.content);
   const [mediaType] = mediaTypes;
+  const form = mediaType?.toLowerCase() === formUrlEncoded;
   if (
     mediaTypes.length !== 1 ||
     mediaType === undefined ||
-    mediaType.toLowerCase() !== applicationJson
+    (!form && mediaType.toLowerCase() !== applicationJson)
   ) {
-    fail('Unsupported request media type, expected application/json', contentLocation, operationId);
+    fail(
+      `Unsupported request media type, expected ${applicationJson} or ${formUrlEncoded}`,
+      contentLocation,
+      operationId,
+    );
   }
+  if (form && (method !== 'post' || body.required !== true))
+    fail('Only required POST bodies support form encoding', contentLocation, operationId);
   const representation = body.content[mediaType];
   const mediaLocation = pointer(contentLocation, mediaType);
   checkFields(representation, ['schema', 'example', 'examples'], mediaLocation, operationId);
   const schemaLocation = pointer(mediaLocation, 'schema');
   const schema = representation.schema;
   checkSchema(schema, schemaLocation, operationId);
-  return {
-    required: body.required === true,
-    schema: projectSchema(schema, 'request', schemas, {
-      location: schemaLocation,
-      operationId,
-    }),
-  };
+  const projected = projectSchema(schema, 'request', schemas, {
+    location: schemaLocation,
+    operationId,
+  });
+  if (!form) return { required: body.required === true, schema: projected };
+  const definition = getFormDefinition(
+    document,
+    checkSchema,
+    schemas,
+    projected,
+    schemaLocation,
+    operationId,
+  );
+  return { required: true, schema: projected, form: definition };
 }
 
 function getResponses(
