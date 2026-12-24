@@ -1,6 +1,6 @@
 {
   "name": "@vitaliy.ryaboy/openapi-sdk-generator",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Generate typed TypeScript Fetch and Rust clients from OpenAPI 3.1 and 3.2 with reqwest, ureq or transport-independent Rust requests.",
   "license": "MIT",
   "author": "Vitaliy Ryaboy",

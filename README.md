@@ -17,10 +17,10 @@ The generated clients also check responses at runtime. For example, the TypeScri
 In your application directory, install the [npm package](https://www.npmjs.com/package/@vitaliy.ryaboy/openapi-sdk-generator) as a development dependency. The generator requires **Node.js 26.15.1 or newer**.
 
 ```sh
-npm install --save-dev --save-exact @vitaliy.ryaboy/openapi-sdk-generator@0.3.0
+npm install --save-dev --save-exact @vitaliy.ryaboy/openapi-sdk-generator@0.4.0
 ```
 
-Save the [observatory example](https://raw.githubusercontent.com/rvitaliy/openapi-sdk-generator/v0.3.0/examples/observatory.yaml) as `openapi.yaml` or use your own OpenAPI document. Generate the default TypeScript client in a dedicated directory.
+Save the [observatory example](https://raw.githubusercontent.com/rvitaliy/openapi-sdk-generator/v0.4.0/examples/observatory.yaml) as `openapi.yaml` or use your own OpenAPI document. Generate the default TypeScript client in a dedicated directory.
 
 ```sh
 npx openapi-client --input ./openapi.yaml --output ./generated
@@ -77,7 +77,7 @@ The command exits with a nonzero status if files are missing, have changed or co
 
 ## Rust and combined output
 
-The [Rust profile](#compatibility) supports static paths, so the observatory example with `/stars/{id}` is TypeScript-only. Save the [weather stations example](https://raw.githubusercontent.com/rvitaliy/openapi-sdk-generator/v0.3.0/examples/stations.yaml) as `stations.yaml` to try both targets. It defines a GET and a JSON POST on `/stations`.
+The [Rust profile](#compatibility) supports static paths, so the observatory example with `/stars/{id}` is TypeScript-only. Save the [weather stations example](https://raw.githubusercontent.com/rvitaliy/openapi-sdk-generator/v0.4.0/examples/stations.yaml) as `stations.yaml` to try both targets. It defines a GET and a JSON POST on `/stations`.
 
 ```sh
 # Generate a module for a Rust crate.
@@ -321,7 +321,7 @@ permissions:
 ```
 
 ```sh
-pnpm add -D --save-exact @vitaliy.ryaboy/openapi-sdk-generator@0.3.0
+pnpm add -D --save-exact @vitaliy.ryaboy/openapi-sdk-generator@0.4.0
 pnpm exec openapi-client --input ./openapi.yaml --output ./generated
 ```
 
@@ -333,9 +333,9 @@ pnpm exec openapi-client --input ./openapi.yaml --output ./generated
 Download the tarball and checksum from [GitHub Releases](https://github.com/rvitaliy/openapi-sdk-generator/releases) and verify the download before installing it.
 
 ```sh
-gh release download v0.3.0 --repo rvitaliy/openapi-sdk-generator --pattern '*.tgz' --pattern SHA256SUMS
+gh release download v0.4.0 --repo rvitaliy/openapi-sdk-generator --pattern '*.tgz' --pattern SHA256SUMS
 shasum -a 256 --check SHA256SUMS
-npm install --save-dev ./vitaliy.ryaboy-openapi-sdk-generator-0.3.0.tgz
+npm install --save-dev ./vitaliy.ryaboy-openapi-sdk-generator-0.4.0.tgz
 ```
 
 Keep the archive available to consumers of a local file dependency. You can also inspect the package on [npmx](https://npmx.dev/package/@vitaliy.ryaboy/openapi-sdk-generator).
