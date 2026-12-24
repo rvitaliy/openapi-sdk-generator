@@ -177,7 +177,7 @@ void test('request guards are selective, share request validators and resolve re
   );
   await assert.rejects(
     generateClient({ ...options, requestBodyGuards: ['missing'] }),
-    /Expected an operation with a JSON request body/u,
+    /Expected an operation with a request body: missing/u,
   );
   await generateClient({ ...options, check: true });
 });

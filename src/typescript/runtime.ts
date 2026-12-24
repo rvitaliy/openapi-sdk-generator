@@ -38,12 +38,17 @@ type Representation = {
   };
 };
 
+type FormField = Pick<Parameter, 'name' | 'required'>;
+
 export type RequestDefinition = {
   readonly id: string;
   readonly method: string;
   readonly path: string;
   readonly parameters: readonly Parameter[];
-  readonly requestBody?: { readonly required: boolean };
+  readonly requestBody?: {
+    readonly required: boolean;
+    readonly formFields?: readonly FormField[];
+  };
 };
 
 export type OperationDefinition = RequestDefinition & {
@@ -275,6 +280,18 @@ function createRequestHeaders(
   return headers;
 }
 
+function serializeForm(body: unknown, fields: readonly FormField[]): string {
+  if (isFlatRecord(body) === false) throw new TypeError('Expected a form request body');
+  const form = new URLSearchParams();
+  for (const { name, required } of fields) {
+    const value = parameterValue(body, name);
+    if (value === undefined && required === false) continue;
+    if (typeof value !== 'string') throw new TypeError(`Form field "${name}" must be a string`);
+    form.append(name, value);
+  }
+  return form.toString();
+}
+
 function prepareRequest(
   client: Client,
   operation: RequestDefinition,
@@ -285,7 +302,22 @@ function prepareRequest(
   const url = createRequestUrl(baseUrl, operation, input);
   const headers = createRequestHeaders(operation, input, options?.headers);
   const request: RequestInit = { ...options, method: operation.method, headers };
-  if (input.body === undefined) {
+  const formFields = operation.requestBody?.formFields;
+  if (formFields !== undefined) {
+    const suppliedContentType = headers.get('content-type');
+    if (
+      suppliedContentType !== null &&
+      /^application\/x-www-form-urlencoded(?:\s*;\s*charset\s*=\s*(?:"utf-8"|utf-8))?$/iu.test(
+        suppliedContentType,
+      ) === false
+    ) {
+      throw new TypeError(
+        'Form request body requires an application/x-www-form-urlencoded Content-Type',
+      );
+    }
+    headers.set('content-type', 'application/x-www-form-urlencoded');
+    request.body = serializeForm(input.body, formFields);
+  } else if (input.body === undefined) {
     if (operation.requestBody?.required === true) {
       throw new TypeError('Missing JSON request body');
     }

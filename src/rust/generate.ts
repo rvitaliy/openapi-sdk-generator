@@ -2,7 +2,7 @@ import { isDeepStrictEqual } from 'node:util';
 import type { RustOptions, RustOperation } from '../index.ts';
 import type { Operation, Schema, SchemaComponents } from '../core/model.ts';
 import { fail, pointer } from '../core/profile.ts';
-import { normalizeRustOperation } from './schema.ts';
+import { normalizeRustOperation, requestSchemaPointer } from './schema.ts';
 import { requestBuilder, requestHelpers } from './requests.ts';
 import { rustValidation } from './validation.ts';
 import { decoder, exactResponses, rustResponses } from './responses.ts';
@@ -46,6 +46,15 @@ function standalone(
   let request: string | undefined;
   if (requestBody !== undefined) {
     try {
+      // Normalization can eliminate an unsatisfiable optional property.
+      // Never generate a form encoder that addresses an absent DTO field.
+      if (requestBody.formFields) {
+        const { properties = {} } = object(requestBody.schema, id);
+        for (const { name } of requestBody.formFields) {
+          if (!Object.hasOwn(properties, name))
+            throw new Error(`Unsatisfiable Rust form field ${name}`);
+        }
+      }
       request = models.add(
         options.request ?? model + 'Request',
         requestBody.schema,
@@ -54,8 +63,7 @@ function standalone(
       );
     } catch (error) {
       if (!(error instanceof Error)) throw error;
-      const at = pointer(pointer('#/paths', operation.path), operation.method.toLowerCase());
-      fail(error.message, at + '/requestBody/content/application~1json/schema', id, {
+      fail(error.message, requestSchemaPointer(operation), id, {
         cause: error,
       });
     }
@@ -97,6 +105,12 @@ export function renderRust(
   const selected = Object.entries(selection).map(([id, options]) => {
     const operation = byId.get(id);
     if (!operation) throw new Error(`Unknown Rust operation ${id}`);
+    if (external && operation.requestBody?.formFields)
+      fail(
+        'The external Rust transport does not support form bodies',
+        requestSchemaPointer(operation),
+        id,
+      );
     return { operation, options };
   });
   const originals = selected.map(({ operation }) => operation);

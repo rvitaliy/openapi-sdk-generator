@@ -140,7 +140,7 @@ let bytes = response.body_mut().with_config().limit(1_048_576).read_to_vec()?;
 let station = api::decode_get_stations(status, &bytes);
 ```
 
-`as_ureq_request` replaces the base path and query, rejects embedded credentials and sets the JSON content type for POSTs. Each attempt borrows the same serialized bytes from `prepared`. Only retry when the operation is safe to repeat. See the [loopback tests](tests/rust/consumer/ureq.rs) for typed errors, redirects and retries.
+`as_ureq_request` replaces the base path and query, rejects embedded credentials and sets the content type for JSON or form POSTs. Each attempt borrows the same serialized bytes from `prepared`. Only retry when the operation is safe to repeat. See the [loopback tests](tests/rust/consumer/ureq.rs) for typed errors, redirects and retries.
 
 For authentication, make `request` mutable and insert a sensitive header with `request.headers_mut()`. Keep automatic redirects disabled when sending credentials and check the destination before forwarding custom headers. Avoid logging the request because the query and body can contain sensitive data.
 
@@ -162,7 +162,32 @@ let bytes = request.body.as_deref().unwrap();
 assert_eq!(serde_json::from_slice::<serde_json::Value>(bytes).unwrap()["name"], "Hill");
 ```
 
-`PreparedRequest` owns the path including the encoded query, declared headers and optional JSON bytes. Choose a trusted origin, add credentials and set `Content-Type: application/json` when sending JSON. Apply your own timeout and retry policy. When a retry is safe, reuse the same bytes. Treat headers and body as sensitive. See the [synchronous consumer tests](tests/rust/consumer/portable.rs).
+`PreparedRequest` owns the path including the encoded query, headers and optional body bytes. Choose a trusted origin, add credentials and set `Content-Type: application/json` when sending JSON. Form requests already carry their content type in `headers`. Apply your own timeout and retry policy. When a retry is safe, reuse the same bytes. Treat headers and body as sensitive. See the [synchronous consumer tests](tests/rust/consumer/portable.rs).
+
+### Send a URL-encoded form
+
+Declare a required POST body with a single media type. Fetch, reqwest, ureq and portable clients select the encoder from the contract. No extra CLI option or Rust dependency is needed.
+
+```yaml
+requestBody:
+  required: true
+  content:
+    application/x-www-form-urlencoded:
+      schema:
+        type: object
+        additionalProperties: false
+        required: [code, grant_type]
+        properties:
+          code: { type: string, minLength: 1 }
+          grant_type: { const: authorization_code }
+          scope: { type: string }
+```
+
+Pass plain strings. For example, `code` set to `a+b c` produces `code=a%2Bb+c&grant_type=authorization_code` when the caller supplies the declared grant type and omits `scope`. An empty scope adds `&scope=`. Only declared fields enter the body, in normalized property order. Query parameters remain in the URL. Fetch exposes the encoded string to `beforeRequest`, so avoid logging it.
+
+Use a flat, closed object with string fields, including string constants and enums. The generator rejects nested values, nullable fields, arrays, multiple representations, custom `encoding` and form operations selected for the external Rust adapter. In strict Rust mode the builder checks the logical object before encoding. In TypeScript, use a request body guard to validate untrusted input.
+
+The [sample token exchange](tests/rust/consumer/contracts.yaml) and [Rust caller](tests/rust/consumer/form.rs) show a form with a JSON response. The application still handles the authorization flow, PKCE verifier, credential storage, token checks and expiration.
 
 ### Decode an HTTP response
 
@@ -195,7 +220,7 @@ In this mode all request builders return a `Result` with `PrepareError`. For exa
 
 The generated module uses [jsonschema](https://docs.rs/jsonschema/0.67.0/jsonschema/) with Draft 2020-12 and format checks enabled. It embeds the resolved request and response schemas, builds each distinct validator on first use and reuses it. Validation runs synchronously with external retrieval disabled. The portable client needs no HTTP, TLS or Tokio dependency. Shape mode needs no jsonschema dependency.
 
-Validation covers JSON bodies, query parameters, headers and typed text responses, including modeled HTTP errors. It checks bounds, multiples, lengths, uniqueness, object property counts, literals, patterns and formats across nested references, nullable fields, maps and variants. For example, `^[A-Z]{2}-[0-9]+$` matches a complete identifier and `format: date` rejects `2023-02-29`. See the [executable examples](tests/rust/consumer/validation.rs).
+Validation covers JSON bodies, form objects, query parameters, headers and typed text responses, including modeled HTTP errors. It checks bounds, multiples, lengths, uniqueness, object property counts, literals, patterns and formats across nested references, nullable fields, maps and variants. For example, `^[A-Z]{2}-[0-9]+$` matches a complete identifier and `format: date` rejects `2023-02-29`. See the [executable examples](tests/rust/consumer/validation.rs).
 
 Checks run in generated request builders and decoders. Serializing a DTO directly with Serde bypasses them. JSON validation reads a temporary `serde_json::Value`. The client reuses serialized request bytes and decodes responses from the original bytes to preserve Serde's duplicate-field errors. Bound the body size before decoding.
 
@@ -268,7 +293,7 @@ Use trusted contracts with unique operation IDs and local schema references. The
 
 **TypeScript** output targets ES2022 and uses ESM. The client expects Fetch, URL and AbortSignal APIs, plus Blob or ReadableStream for binary or streaming operations.
 
-**Rust** supports static GET and required JSON POST operations with lower camel case operation IDs. The reqwest, ureq and portable profiles share these rules.
+**Rust** supports static GET and required POST operations with JSON or [URL-encoded forms](#send-a-url-encoded-form) and lower camel case operation IDs. The reqwest, ureq and portable profiles share these rules.
 
 - Literal dots in paths are supported. Path templates, traversal segments, encoded or ambiguous paths are rejected. Header and form-style query parameters can be required or optional strings. Rust-only selection skips unrelated operations and unused components.
 - Local `#/components/schemas/Name` references can appear inside properties, arrays, maps and composition branches. Compatible `allOf` refinements can supply a required discriminator. A nullable union can wrap a referenced or inline set of disjoint object variants. Recursive references and ambiguous request or success alternatives fail generation.

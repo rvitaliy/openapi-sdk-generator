@@ -1,6 +1,7 @@
 // SDK-SCN-017, SDK-SCN-018, SDK-SCN-019, SDK-SCN-020
 #[path = "../../../.local/rust-portable/mod.rs"]
 mod api;
+mod form;
 
 use api::{
     OutcomeDecodeError, PrepareError, RawResponse, ReadSummaryOutcome as Summary,
@@ -234,4 +235,26 @@ fn encode_untagged_alternatives_and_inspect_redirects_and_text() {
         api::decode_read_health(200, &[0xff]),
         Err(OutcomeDecodeError::Text(_))
     ));
+}
+
+// SDK-SCN-033
+#[test]
+fn distinguish_an_empty_form_field_from_an_absent_one() {
+    for (scope, suffix) in [(None, ""), (Some(""), "&scope=")] {
+        let body = api::ExchangeCodeRequest {
+            scope,
+            ..form::request()
+        };
+        let request = api::exchange_code(&body, form::query()).unwrap();
+        assert_eq!(request.method, "POST");
+        assert_eq!(request.path, "/token?region=a+%2Bb");
+        assert_eq!(
+            request.headers,
+            [("content-type", form::CONTENT_TYPE.to_owned())]
+        );
+        assert_eq!(
+            request.body.unwrap(),
+            format!("{}{suffix}", form::BODY).as_bytes()
+        );
+    }
 }

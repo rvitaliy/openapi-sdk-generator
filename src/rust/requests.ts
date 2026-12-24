@@ -1,3 +1,4 @@
+import { formUrlEncoded } from '../core/contract.ts';
 import type { Operation } from '../core/model.ts';
 import type { RustOptions } from '../index.ts';
 import { headerKeys } from './headers.ts';
@@ -43,7 +44,9 @@ const ureqAdapter = `impl PreparedRequest {
             header.set_sensitive(true);
             request = request.header(*name, header);
         }
-        if self.body.is_some() {
+        if self.body.is_some()
+            && !self.headers.iter().any(|(name, _)| name.eq_ignore_ascii_case("content-type"))
+        {
             request = request.header(ureq::http::header::CONTENT_TYPE, "application/json");
         }
         request.body(self.body.as_deref()).map_err(PrepareError::Http)
@@ -63,7 +66,7 @@ pub(crate) fn send_ureq(
 }`;
 
 // Match the application/x-www-form-urlencoded encoding used by url::Url.
-const queryEncoder = `fn append_query(path: &mut String, name: &str, value: &str) {
+const pairEncoder = `fn _append_pair(target: &mut String, name: &str, value: &str) {
     fn encode(target: &mut String, text: &str) {
         const HEX: &[u8] = b"0123456789ABCDEF";
         for byte in text.bytes() {
@@ -78,10 +81,21 @@ const queryEncoder = `fn append_query(path: &mut String, name: &str, value: &str
             }
         }
     }
+    encode(target, name);
+    target.push('=');
+    encode(target, value);
+}`;
+
+const queryEncoder = `fn append_query(path: &mut String, name: &str, value: &str) {
     path.push(if path.contains('?') { '&' } else { '?' });
-    encode(path, name);
-    path.push('=');
-    encode(path, value);
+    _append_pair(path, name, value);
+}`;
+
+const formEncoder = `fn _append_form_field(body: &mut String, name: &str, value: impl std::convert::AsRef<str>) {
+    if !body.is_empty() {
+        body.push('&');
+    }
+    _append_pair(body, name, value.as_ref());
 }`;
 
 export function requestHelpers(
@@ -101,8 +115,11 @@ pub(crate) enum PrepareError {
 }`);
   }
   if (transport === 'ureq') helpers.push(ureqAdapter);
-  if (portable && selected.some((op) => op.parameters.some((p) => p.in === 'query')))
-    helpers.push(queryEncoder);
+  const query = portable && selected.some((op) => op.parameters.some((p) => p.in === 'query'));
+  const form = selected.some((op) => op.requestBody?.formFields !== undefined);
+  if (query || form) helpers.push(pairEncoder);
+  if (query) helpers.push(queryEncoder);
+  if (form) helpers.push(formEncoder);
   return helpers;
 }
 
@@ -209,13 +226,28 @@ export function requestBuilder(
     lines.push('    let json = serde_json::to_vec(body).map_err(PrepareError::Json)?;');
     lines.push(`    ${check}.map_err(PrepareError::Json)?;`);
   }
+  const form = operation.requestBody?.formFields;
+  if (form) {
+    const fields = form.map(({ name, required }) => ({
+      name,
+      field: rustField(snake(name)),
+      optional: !required,
+    }));
+    lines.push('    let mut form = String::new();');
+    lines.push(
+      ...bindings('body', fields, (key) => `_append_form_field(&mut form, ${key}, value);`),
+    );
+  }
   let result: string;
   if (portable) {
     result = 'Result<PreparedRequest, PrepareError>';
     lines.push(`    let ${query.length ? 'mut ' : ''}path = String::from(${path});`);
     lines.push(...bindings('query', query, (key) => `append_query(&mut path, ${key}, value);`));
+    const initialHeaders = form
+      ? `vec![("content-type", String::from("${formUrlEncoded}"))]`
+      : 'Vec::new()';
     if (headers.length) {
-      lines.push('    let mut fields = Vec::new();');
+      lines.push(`    let mut fields = ${initialHeaders};`);
       lines.push(
         ...bindings(
           'headers',
@@ -227,11 +259,16 @@ export function requestBuilder(
         ),
       );
     }
+    const bytes = form
+      ? 'form.into_bytes()'
+      : strict
+        ? 'json'
+        : 'serde_json::to_vec(body).map_err(PrepareError::Json)?';
     lines.push(`    Ok(PreparedRequest {
         method: "${operation.method}",
         path,
-        headers: ${headers.length ? 'fields' : 'Vec::new()'},
-        body: ${request === undefined ? 'None' : strict ? 'Some(json)' : 'Some(serde_json::to_vec(body).map_err(PrepareError::Json)?)'},
+        headers: ${headers.length ? 'fields' : initialHeaders},
+        body: ${request === undefined ? 'None' : `Some(${bytes})`},
     })`);
   } else {
     result = strict
@@ -249,9 +286,11 @@ export function requestBuilder(
     const body =
       request === undefined
         ? ''
-        : strict
-          ? '.header(reqwest::header::CONTENT_TYPE, "application/json").body(json)'
-          : '.json(body)';
+        : form
+          ? `.header(reqwest::header::CONTENT_TYPE, "${formUrlEncoded}").body(form)`
+          : strict
+            ? '.header(reqwest::header::CONTENT_TYPE, "application/json").body(json)'
+            : '.json(body)';
     const build = `client.${operation.method.toLowerCase()}(url)${body}`;
     if (headers.length) {
       lines.push(`    let mut request = ${build};`);

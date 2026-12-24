@@ -66,7 +66,9 @@ export type Parameter = Readonly<{
   schema: Schema;
 }>;
 
-export type RequestBody = Pick<Parameter, 'required' | 'schema'>;
+export type RequestBody = Pick<Parameter, 'required' | 'schema'> & {
+  readonly formFields?: readonly Pick<Parameter, 'name' | 'required'>[];
+};
 export type StreamEvent = Readonly<{ name: string; pointer: string }>;
 export type Representation = Readonly<{
   kind: 'binary' | 'stream' | 'json' | 'text' | 'empty';
