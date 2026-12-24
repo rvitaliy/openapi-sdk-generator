@@ -90,6 +90,24 @@ void test('check form contracts before replacing either generated target', async
   await write(record, body, 'put');
   await assert.rejects(generateClient(options), /required POST.*submitForm/u);
 
+  // SDK-SCN-041
+  for (const bounds of [
+    { minProperties: 3, maxProperties: 4 },
+    { minProperties: 2, maxProperties: 1 },
+    { maxProperties: 0 },
+    { minProperties: 2, properties: { code: field, id: { type: 'string', readOnly: true } } },
+  ]) {
+    await write({ ...record, ...bounds });
+    const error = /form field counts.*Fields.*submitForm/u;
+    await assert.rejects(generateClient({ input: options.input, output: join(root, 'ts') }), error);
+    await assert.rejects(generateClient(options), error);
+  }
+
+  for (const bounds of [{ minProperties: -1 }, { maxProperties: 1.5 }]) {
+    await write({ ...record, ...bounds });
+    await assert.rejects(generateClient(options), /Invalid JSON Schema.*Fields.*submitForm/u);
+  }
+
   // SDK-SCN-037
   for (const properties of [
     { code: field, ['bad\ud800']: field },
@@ -111,4 +129,6 @@ void test('check form contracts before replacing either generated target', async
 
   await write();
   assert.equal(await generateClient({ ...options, check: true }), 1);
+  await write({ ...record, minProperties: 2, maxProperties: 3 });
+  assert.equal(await generateClient(options), 1);
 });

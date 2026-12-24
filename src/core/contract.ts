@@ -368,11 +368,14 @@ function getFormDefinition(
       root.location,
       operationId,
     );
-  return {
-    fields,
-    minProperties: form.minProperties ?? 0,
-    maxProperties: form.maxProperties ?? fields.length,
-  };
+  const { minProperties = 0, maxProperties = fields.length } = form;
+  if (
+    minProperties > maxProperties ||
+    minProperties > fields.length ||
+    maxProperties < (form.required?.length ?? 0)
+  )
+    fail('Invalid form field counts', root.location, operationId);
+  return { fields, minProperties, maxProperties };
 }
 
 function getRequestBody(
