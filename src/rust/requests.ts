@@ -116,7 +116,7 @@ pub(crate) enum PrepareError {
   }
   if (transport === 'ureq') helpers.push(ureqAdapter);
   const query = portable && selected.some((op) => op.parameters.some((p) => p.in === 'query'));
-  const form = selected.some((op) => op.requestBody?.formFields !== undefined);
+  const form = selected.some((op) => op.requestBody?.form !== undefined);
   if (query) helpers.push(form ? formQueryEncoder : queryEncoder);
   return helpers;
 }
@@ -219,7 +219,7 @@ export function requestBuilder(
   }
   const { strict } = validation;
   const lines: string[] = strict ? validateParameters(operation, query, headers, validation) : [];
-  const form = operation.requestBody?.formFields;
+  const form = operation.requestBody?.form;
   if (strict && operation.requestBody && form) {
     const check = validation.value(operation.requestBody.schema, model + 'Request', '&value');
     lines.push('    let value = serde_json::to_value(body).map_err(PrepareError::Json)?;');
@@ -230,7 +230,7 @@ export function requestBuilder(
     lines.push(`    ${check}.map_err(PrepareError::Json)?;`);
   }
   if (form) {
-    const fields = form.map(({ name, required }) => ({
+    const fields = form.fields.map(({ name, required }) => ({
       name,
       field: rustField(snake(name)),
       optional: !required,

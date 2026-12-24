@@ -312,7 +312,7 @@ function isSimpleSchema(schema: Schema): schema is SchemaObject {
   );
 }
 
-function getFormFields(
+function getFormDefinition(
   document: OpenApiDocument,
   checkSchema: CheckSchema,
   schemas: SchemaComponents,
@@ -368,7 +368,11 @@ function getFormFields(
       root.location,
       operationId,
     );
-  return fields;
+  return {
+    fields,
+    minProperties: form.minProperties ?? 0,
+    maxProperties: form.maxProperties ?? fields.length,
+  };
 }
 
 function getRequestBody(
@@ -425,7 +429,7 @@ function getRequestBody(
     operationId,
   });
   if (!form) return { required: body.required === true, schema: projected };
-  const formFields = getFormFields(
+  const definition = getFormDefinition(
     document,
     checkSchema,
     schemas,
@@ -433,7 +437,7 @@ function getRequestBody(
     schemaLocation,
     operationId,
   );
-  return { required: true, schema: projected, formFields };
+  return { required: true, schema: projected, form: definition };
 }
 
 function getResponses(

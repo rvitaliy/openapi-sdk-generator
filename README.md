@@ -187,7 +187,7 @@ Pass plain strings. For example, `code` set to `a+b c` produces `code=a%2Bb+c&gr
 
 Use a flat, closed object with string fields, including string constants and enums. The generator rejects nested values, nullable fields, arrays, multiple representations, custom `encoding` and form operations selected for the external Rust adapter. In strict Rust mode the builder checks the logical object directly before encoding, without a JSON byte round trip.
 
-Fetch accepts plain records from other JavaScript realms, such as an iframe. It rejects strings containing unpaired UTF-16 surrogates before sending the request so the encoder cannot silently replace them. Use a request body guard to validate untrusted input against the schema.
+Fetch accepts plain records from other JavaScript realms, such as an iframe. It rejects strings containing unpaired UTF-16 surrogates before sending the request so the encoder cannot silently replace them. Both Fetch call variants enforce `minProperties` and `maxProperties` on the fields sent. Use a request body guard to validate untrusted input against the full schema.
 
 The [sample token exchange](tests/rust/consumer/contracts.yaml) and [Rust caller](tests/rust/consumer/form.rs) show a form with a JSON response. The application still handles the authorization flow, PKCE verifier, credential storage, token checks and expiration.
 

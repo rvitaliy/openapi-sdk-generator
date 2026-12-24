@@ -38,7 +38,11 @@ type Representation = {
   };
 };
 
-type FormField = Pick<Parameter, 'name' | 'required'>;
+type FormDefinition = {
+  readonly fields: readonly Pick<Parameter, 'name' | 'required'>[];
+  readonly minProperties: number;
+  readonly maxProperties: number;
+};
 
 export type RequestDefinition = {
   readonly id: string;
@@ -47,7 +51,7 @@ export type RequestDefinition = {
   readonly parameters: readonly Parameter[];
   readonly requestBody?: {
     readonly required: boolean;
-    readonly formFields?: readonly FormField[];
+    readonly form?: FormDefinition;
   };
 };
 
@@ -300,10 +304,11 @@ function createRequestHeaders(
   return headers;
 }
 
-function serializeForm(body: unknown, fields: readonly FormField[]): string {
+function serializeForm(body: unknown, definition: FormDefinition): string {
   if (isFlatRecord(body, 'any') === false) throw new TypeError('Expected a form request body');
   const form = new URLSearchParams();
-  for (const { name, required } of fields) {
+  let count = 0;
+  for (const { name, required } of definition.fields) {
     const value = parameterValue(body, name);
     if (value === undefined && required === false) continue;
     if (typeof value !== 'string') throw new TypeError(`Form field "${name}" must be a string`);
@@ -312,6 +317,10 @@ function serializeForm(body: unknown, fields: readonly FormField[]): string {
       throw new TypeError(`Form field "${name}" must be well-formed Unicode`);
     }
     form.append(name, value);
+    count++;
+  }
+  if (count < definition.minProperties || count > definition.maxProperties) {
+    throw new TypeError('Invalid number of form fields');
   }
   return form.toString();
 }
@@ -326,8 +335,8 @@ function prepareRequest(
   const url = createRequestUrl(baseUrl, operation, input);
   const headers = createRequestHeaders(operation, input, options?.headers);
   const request: RequestInit = { ...options, method: operation.method, headers };
-  const formFields = operation.requestBody?.formFields;
-  if (formFields !== undefined) {
+  const form = operation.requestBody?.form;
+  if (form !== undefined) {
     const suppliedContentType = headers.get('content-type');
     if (
       suppliedContentType !== null &&
@@ -340,7 +349,7 @@ function prepareRequest(
       );
     }
     headers.set('content-type', 'application/x-www-form-urlencoded');
-    request.body = serializeForm(input.body, formFields);
+    request.body = serializeForm(input.body, form);
   } else if (input.body === undefined) {
     if (operation.requestBody?.required === true) {
       throw new TypeError('Missing JSON request body');

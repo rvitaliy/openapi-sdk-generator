@@ -293,3 +293,13 @@ The generator SHALL preserve valid strings across runtimes and avoid unnecessary
 - **WHEN** a strict Rust client prepares a form
 - **THEN** it validates the logical object without writing or reparsing a JSON byte buffer
 - **AND** malformed fields and object constraints fail before dispatch without exposing input values
+
+### Requirement: SDK-REQ-014 Enforce Fetch form size constraints
+
+Fetch clients SHALL check minProperties and maxProperties on the encoded set of declared form fields.
+
+#### Scenario: SDK-SCN-040 Check form size before dispatch
+
+- **WHEN** a caller supplies fewer or more fields than a form permits
+- **THEN** both Fetch call variants fail before request hooks and transport, without revealing field values
+- **AND** only declared fields with a supplied string count, including empty strings

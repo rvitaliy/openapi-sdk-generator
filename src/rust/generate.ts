@@ -48,9 +48,9 @@ function standalone(
     try {
       // Normalization can eliminate an unsatisfiable optional property.
       // Never generate a form encoder that addresses an absent DTO field.
-      if (requestBody.formFields) {
+      if (requestBody.form) {
         const { properties = {} } = object(requestBody.schema, id);
-        for (const { name } of requestBody.formFields) {
+        for (const { name } of requestBody.form.fields) {
           if (!Object.hasOwn(properties, name))
             throw new Error(`Unsatisfiable Rust form field ${name}`);
         }
@@ -105,7 +105,7 @@ export function renderRust(
   const selected = Object.entries(selection).map(([id, options]) => {
     const operation = byId.get(id);
     if (!operation) throw new Error(`Unknown Rust operation ${id}`);
-    if (external && operation.requestBody?.formFields)
+    if (external && operation.requestBody?.form)
       fail(
         'The external Rust transport does not support form bodies',
         requestSchemaPointer(operation),

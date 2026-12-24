@@ -197,8 +197,8 @@ function renderOperation(
   const parametersJson = quote(
     parameters.map(({ in: location, name, required }) => ({ in: location, name, required })),
   );
-  const formFields = requestBody?.formFields;
-  const bodyMetadata = formFields === undefined ? '' : `, formFields: ${quote(formFields)}`;
+  const form = requestBody?.form;
+  const bodyMetadata = form === undefined ? '' : `, form: ${quote(form)}`;
   const inputParameter = `input: ${typeName}Input${optionalInput === true ? ' = {}' : ''}`;
   const raw = `${generationHeader}import { buildRequestTarget, executeRaw } from '../runtime.js';
 import type { CallOptions, Client, RequestDefinition } from '../runtime.js';

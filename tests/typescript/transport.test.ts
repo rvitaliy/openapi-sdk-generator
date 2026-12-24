@@ -62,6 +62,16 @@ const document = {
         responses: { 200: observation },
       },
     },
+    '/selection': {
+      post: {
+        operationId: 'selectFilter',
+        requestBody: {
+          required: true,
+          content: { [form]: { schema: { $ref: '#/components/schemas/Selection' } } },
+        },
+        responses: { 200: observation },
+      },
+    },
     '/sky/{star}': {
       get: {
         operationId: 'readSky',
@@ -86,6 +96,13 @@ const document = {
           lens: { enum: ['wide', 'narrow'] },
         },
       },
+      Selection: {
+        type: 'object',
+        additionalProperties: false,
+        minProperties: 1,
+        maxProperties: 1,
+        properties: { note: { type: 'string' }, lens: { type: 'string' } },
+      },
       Target: { type: 'string', minLength: 1 },
     },
   },
@@ -106,6 +123,8 @@ void test('generated Fetch transport', async (t) => {
     readSky: Checked;
     saveFilter: Checked;
     saveFilterRaw: Operation<Response>;
+    selectFilter: Checked;
+    selectFilterRaw: Operation<Response>;
   };
   const baseUrl = 'https://sky.invalid/lab';
   const target = { body: 'Vega', headers: { 'X-Lens': 'wide' } };
@@ -156,6 +175,30 @@ void test('generated Fetch transport', async (t) => {
       assert.equal(invalid.reason, 'schema');
     },
   );
+
+  await t.test('SDK-SCN-040: count only the declared fields sent in a form', async () => {
+    const client = sdk.createClient({
+      baseUrl,
+      beforeRequest: () => assert.fail('Unexpected request hook'),
+      fetch: async () => assert.fail('Unexpected dispatch'),
+    });
+    for (const operation of [sdk.selectFilter, sdk.selectFilterRaw]) {
+      for (const body of [{}, { extra: 'private' }, { note: 'private', lens: '' }]) {
+        await assert.rejects(operation(client, { body }), {
+          name: 'TypeError',
+          message: 'Invalid number of form fields',
+        });
+      }
+    }
+    const valid = sdk.createClient({
+      baseUrl,
+      fetch: async (url, init) => {
+        assert.equal(await new Request(url, init).text(), 'note=');
+        return new Response();
+      },
+    });
+    await sdk.selectFilterRaw(valid, { body: { note: '', lens: undefined, extra: 'ignored' } });
+  });
 
   await t.test('SDK-SCN-036: accept only plain records as forms across realms', async () => {
     const body = { mode: 'save', 'sky + α': 'Vega', extra: 'private' };

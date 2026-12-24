@@ -73,7 +73,11 @@ void test('only form modules need the serializer and strict forms avoid a JSON b
   const op = operation(schema);
   const form: Operation = {
     ...op,
-    requestBody: { required: true, schema, formFields: [{ name: 'name', required: true }] },
+    requestBody: {
+      required: true,
+      schema,
+      form: { fields: [{ name: 'name', required: true }], minProperties: 0, maxProperties: 1 },
+    },
     responses: [{ status: '204', representations: [{ kind: 'empty' }] }],
   };
   for (const transport of ['portable', 'ureq', 'reqwest'] as const) {

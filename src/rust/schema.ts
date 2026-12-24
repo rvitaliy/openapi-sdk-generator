@@ -359,7 +359,7 @@ function normalizer(schemas: SchemaComponents, id: string, direction: 'request' 
 
 export function requestSchemaPointer(operation: Operation) {
   const at = pointer(pointer('#/paths', operation.path), operation.method.toLowerCase());
-  const media = operation.requestBody?.formFields ? formUrlEncoded : applicationJson;
+  const media = operation.requestBody?.form ? formUrlEncoded : applicationJson;
   return pointer(at + '/requestBody/content', media) + '/schema';
 }
 
