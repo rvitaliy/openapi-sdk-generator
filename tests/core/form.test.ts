@@ -90,6 +90,16 @@ void test('check form contracts before replacing either generated target', async
   await write(record, body, 'put');
   await assert.rejects(generateClient(options), /required POST.*submitForm/u);
 
+  // SDK-SCN-037
+  for (const properties of [
+    { code: field, ['bad\ud800']: field },
+    { code: { const: '\udc00' } },
+    { code: { enum: ['a', '\ud800'] } },
+  ]) {
+    await write({ ...record, properties });
+    await assert.rejects(generateClient(options), /Invalid Unicode in form.*submitForm/u);
+  }
+
   await write({
     ...record,
     properties: { code: field, kind: { type: 'string', minLength: 2, maxLength: 1 } },

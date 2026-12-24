@@ -58,18 +58,37 @@ fn validate_before_sending() {
     }
 }
 
-// SDK-SCN-034
+// SDK-SCN-034, SDK-SCN-039
 #[test]
 fn validate_the_logical_form_before_transport() {
-    let body = api::ExchangeCodeRequest {
-        code: "☃",
-        ..form::request()
-    };
-    let prepared = api::exchange_code(&body, form::query());
-    if cfg!(feature = "strict") {
-        assert!(matches!(prepared, Err(PrepareError::Json(_))));
-    } else {
-        assert!(prepared.is_ok());
+    for (body, keyword) in [
+        (
+            api::ExchangeCodeRequest {
+                code: "☃",
+                ..form::request()
+            },
+            "minLength",
+        ),
+        (
+            api::ExchangeCodeRequest {
+                audience: Some("private"),
+                scope: Some("read"),
+                ..form::request()
+            },
+            "maxProperties",
+        ),
+    ] {
+        let prepared = api::exchange_code(&body, form::query());
+        if cfg!(feature = "strict") {
+            let Err(PrepareError::Json(error)) = prepared else {
+                panic!("Expected a validation error");
+            };
+            let message = error.to_string();
+            assert!(message.contains(keyword));
+            assert!(!message.contains("private") && !message.contains('☃'));
+        } else {
+            assert!(prepared.is_ok());
+        }
     }
 }
 

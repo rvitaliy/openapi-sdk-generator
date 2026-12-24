@@ -340,6 +340,8 @@ function getFormFields(
   const fields = [];
   for (const [name, field] of Object.entries(form.properties)) {
     if (field === false) continue; // Request projection removes read-only properties.
+    if (!name.isWellFormed())
+      fail('Invalid Unicode in form field name', pointer(root.location, 'properties'), operationId);
     const at = pointer(pointer(root.location, 'properties'), name);
     const target = resolveReference(document, 'schemas', field, at, operationId);
     checkSchema(target.value, target.location, operationId);
@@ -352,6 +354,11 @@ function getFormFields(
       (value.type === undefined && value.const === undefined && value.enum === undefined)
     )
       fail('Expected a string form field', at, operationId);
+    if (
+      (typeof value.const === 'string' && !value.const.isWellFormed()) ||
+      value.enum?.some((item) => typeof item === 'string' && !item.isWellFormed())
+    )
+      fail('Invalid Unicode in form literal', at, operationId);
     fields.push({ name, required: required.has(name) });
     required.delete(name);
   }

@@ -144,11 +144,31 @@ function serializePrimitive(value: unknown, name: string): string {
   throw new TypeError(`Parameter "${name}" must contain only strings, finite numbers, or booleans`);
 }
 
-function isFlatRecord(value: unknown): value is Readonly<Record<string, unknown>> {
+const objectConstructorSource = Function.prototype.toString.call(Object);
+
+export function isRecordPrototype(prototype: object | null): boolean {
+  if (prototype === null || prototype === Object.prototype) return true;
+  if (Reflect.getPrototypeOf(prototype) !== null) return false;
+
+  // A foreign Object.prototype belongs to its own native Object constructor.
+  // Descriptors let us check that relationship without invoking accessors.
+  const constructor: unknown = Object.getOwnPropertyDescriptor(prototype, 'constructor')?.value;
+  return (
+    typeof constructor === 'function' &&
+    Object.getOwnPropertyDescriptor(constructor, 'prototype')?.value === prototype &&
+    Function.prototype.toString.call(constructor) === objectConstructorSource
+  );
+}
+
+function isFlatRecord(
+  value: unknown,
+  realm: 'local' | 'any' = 'local',
+): value is Readonly<Record<string, unknown>> {
   if (typeof value !== 'object' || value === null || Array.isArray(value) === true) {
     return false;
   }
-  const prototype: unknown = Object.getPrototypeOf(value);
+  const prototype = Reflect.getPrototypeOf(value);
+  if (realm === 'any') return isRecordPrototype(prototype);
   return prototype === null || prototype === Object.prototype;
 }
 
@@ -281,12 +301,16 @@ function createRequestHeaders(
 }
 
 function serializeForm(body: unknown, fields: readonly FormField[]): string {
-  if (isFlatRecord(body) === false) throw new TypeError('Expected a form request body');
+  if (isFlatRecord(body, 'any') === false) throw new TypeError('Expected a form request body');
   const form = new URLSearchParams();
   for (const { name, required } of fields) {
     const value = parameterValue(body, name);
     if (value === undefined && required === false) continue;
     if (typeof value !== 'string') throw new TypeError(`Form field "${name}" must be a string`);
+    // In Unicode mode a valid pair matches a single supplementary code point.
+    if (/[\uD800-\uDFFF]/u.test(value)) {
+      throw new TypeError(`Form field "${name}" must be well-formed Unicode`);
+    }
     form.append(name, value);
   }
   return form.toString();

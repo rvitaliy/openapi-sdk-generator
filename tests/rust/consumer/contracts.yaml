@@ -43,6 +43,7 @@ paths:
               type: object
               additionalProperties: false
               required: [client_id, code, code_verifier, grant_type, redirect_uri]
+              maxProperties: 6
               properties:
                 grant_type: { type: string, const: authorization_code }
                 client_id: { type: string }
@@ -50,6 +51,7 @@ paths:
                 code: { type: string, minLength: 2 }
                 code_verifier: { type: string }
                 scope: { type: string }
+                audience: { type: string }
       responses:
         '200':
           description: Exchange result

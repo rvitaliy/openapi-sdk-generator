@@ -18,6 +18,7 @@ pub fn request() -> api::ExchangeCodeRequest<'static> {
         code: "+ %&=☃",
         code_verifier: "-._*~",
         scope: None,
+        audience: None,
     }
 }
 

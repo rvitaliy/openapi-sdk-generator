@@ -60,12 +60,11 @@ fn _compile_schema(source: &str) -> Result<jsonschema::Validator, &'static str> 
 
 // Report only schema locations and keywords. The engine's full error can
 // include the input, including credentials or other sensitive values.
-const jsonCheck = `fn _validate_json(schema: &_Schema, bytes: &[u8]) -> Result<(), serde_json::Error> {
+const valueCheck = `fn _validate_value(schema: &_Schema, value: &serde_json::Value) -> Result<(), serde_json::Error> {
     use jsonschema::error::ValidationErrorKind;
     use serde::de::Error as _;
     let validator = schema.as_ref().map_err(serde_json::Error::custom)?;
-    let value = serde_json::from_slice(bytes)?;
-    validator.validate(&value).map_err(|error| {
+    validator.validate(value).map_err(|error| {
         let mut message = format!("Invalid {} at #{}", error.kind().keyword(), error.schema_path());
         if let ValidationErrorKind::OneOfNotValid { context } | ValidationErrorKind::AnyOf { context } = error.kind() {
             for cause in context.iter().flatten().take(8) {
@@ -74,6 +73,10 @@ const jsonCheck = `fn _validate_json(schema: &_Schema, bytes: &[u8]) -> Result<(
         }
         serde_json::Error::custom(message)
     })
+}`;
+
+const jsonCheck = `fn _validate_json(schema: &_Schema, bytes: &[u8]) -> Result<(), serde_json::Error> {
+    _validate_value(schema, &serde_json::from_slice(bytes)?)
 }`;
 
 const stringCheck = `fn _validate_string(schema: &_Schema, value: &str) -> Result<(), &'static str> {
@@ -121,8 +124,14 @@ export function rustValidation(strict: boolean) {
     return `_validate_string(&${id}, value)`;
   }
 
+  function value(schema: Schema, name: string, input: string) {
+    const id = register(schema, name, valueCheck);
+    return `_validate_value(&${id}, ${input})`;
+  }
+
   function json(schema: Schema, name: string, bytes: string) {
-    const id = register(schema, name, jsonCheck);
+    const id = register(schema, name, valueCheck);
+    if (!declarations.includes(jsonCheck)) declarations.push(jsonCheck);
     return `_validate_json(&${id}, ${bytes})`;
   }
 
@@ -148,5 +157,5 @@ export function rustValidation(strict: boolean) {
     }
     return `${check}.map_err(${errorType}::Json).and_then(|_| ${decode})`;
   }
-  return { strict, json, string, response, declarations };
+  return { strict, json, value, string, response, declarations };
 }

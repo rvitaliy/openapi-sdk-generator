@@ -151,7 +151,7 @@ npx openapi-client --target rust --rust-transport portable \
   --input ./stations.yaml --output ./src/api
 ```
 
-In the ESM API, set `rust: { transport: 'portable' }`. The resulting module needs only serde 1 with `derive` and serde_json 1. It works in synchronous code without reqwest, Tokio or TLS.
+In the ESM API, set `rust: { transport: 'portable' }`. For this JSON example the module needs only serde 1 with `derive` and serde_json 1. It works in synchronous code without reqwest, Tokio or TLS.
 
 ```rust
 let station = api::CreateStationRequest { name: "Hill", active: true };
@@ -166,7 +166,7 @@ assert_eq!(serde_json::from_slice::<serde_json::Value>(bytes).unwrap()["name"], 
 
 ### Send a URL-encoded form
 
-Declare a required POST body with a single media type. Fetch, reqwest, ureq and portable clients select the encoder from the contract. No extra CLI option or Rust dependency is needed.
+Declare a required POST body with a single media type. Fetch, reqwest, ureq and portable clients select the encoder from the contract. For Rust modules containing form requests, add `form_urlencoded = "1.2"` to your Cargo dependencies. JSON and query-only modules keep their existing dependencies.
 
 ```yaml
 requestBody:
@@ -185,7 +185,9 @@ requestBody:
 
 Pass plain strings. For example, `code` set to `a+b c` produces `code=a%2Bb+c&grant_type=authorization_code` when the caller supplies the declared grant type and omits `scope`. An empty scope adds `&scope=`. Only declared fields enter the body, in normalized property order. Query parameters remain in the URL. Fetch exposes the encoded string to `beforeRequest`, so avoid logging it.
 
-Use a flat, closed object with string fields, including string constants and enums. The generator rejects nested values, nullable fields, arrays, multiple representations, custom `encoding` and form operations selected for the external Rust adapter. In strict Rust mode the builder checks the logical object before encoding. In TypeScript, use a request body guard to validate untrusted input.
+Use a flat, closed object with string fields, including string constants and enums. The generator rejects nested values, nullable fields, arrays, multiple representations, custom `encoding` and form operations selected for the external Rust adapter. In strict Rust mode the builder checks the logical object directly before encoding, without a JSON byte round trip.
+
+Fetch accepts plain records from other JavaScript realms, such as an iframe. It rejects strings containing unpaired UTF-16 surrogates before sending the request so the encoder cannot silently replace them. Use a request body guard to validate untrusted input against the schema.
 
 The [sample token exchange](tests/rust/consumer/contracts.yaml) and [Rust caller](tests/rust/consumer/form.rs) show a form with a JSON response. The application still handles the authorization flow, PKCE verifier, credential storage, token checks and expiration.
 

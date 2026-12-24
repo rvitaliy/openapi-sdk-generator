@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
+import { runInNewContext } from 'node:vm';
 import { generateClient } from '../../src/index.ts';
 import type {
   CallOptions,
@@ -153,6 +154,63 @@ void test('generated Fetch transport', async (t) => {
       const invalid = await sdk.saveFilter(clientFor(Response.json({})), { body });
       assert.equal(invalid.kind, 'invalid-response');
       assert.equal(invalid.reason, 'schema');
+    },
+  );
+
+  await t.test('SDK-SCN-036: accept only plain records as forms across realms', async () => {
+    const body = { mode: 'save', 'sky + α': 'Vega', extra: 'private' };
+    const foreign: unknown = runInNewContext('JSON.parse(json)', { json: JSON.stringify(body) });
+    const client = sdk.createClient({
+      baseUrl,
+      fetch: async (url, init) => {
+        assert.equal(await new Request(url, init).text(), 'mode=save&sky+%2B+%CE%B1=Vega');
+        return new Response();
+      },
+    });
+    await sdk.saveFilterRaw(client, { body: foreign });
+    await sdk.saveFilterRaw(client, { body: { __proto__: null, ...body } });
+    const unsupported = runInNewContext('[[], new Date(), new (class Filter {})()]') as object[];
+    const custom = { __proto__: { __proto__: null, constructor: Object } };
+    for (const instance of [...unsupported, [], new Map(), new (class Filter {})(), custom]) {
+      await assert.rejects(
+        sdk.saveFilterRaw(client, { body: Object.assign(instance, body) }),
+        /Expected a form request body/u,
+      );
+    }
+    await assert.rejects(
+      sdk.saveFilterRaw(client, { body, query: { scope: foreign } }),
+      /Parameter "scope"/u,
+    );
+  });
+
+  await t.test(
+    'SDK-SCN-037: preserve supplementary characters and reject isolated surrogates',
+    async () => {
+      const body = { mode: 'save', 'sky + α': '🌌' };
+      const client = sdk.createClient({
+        baseUrl,
+        beforeRequest: () => assert.fail('Unexpected request hook'),
+        fetch: async () => assert.fail('Unexpected dispatch'),
+      });
+      for (const operation of [sdk.saveFilter, sdk.saveFilterRaw]) {
+        for (const note of ['private\ud800', '\udfffprivate', 'private\ud800🌌']) {
+          await assert.rejects(operation(client, { body: { ...body, note } }), {
+            name: 'TypeError',
+            message: 'Form field "note" must be well-formed Unicode',
+          });
+        }
+      }
+      const valid = sdk.createClient({
+        baseUrl,
+        fetch: async (url, init) => {
+          assert.equal(
+            await new Request(url, init).text(),
+            'mode=save&sky+%2B+%CE%B1=%F0%9F%8C%8C',
+          );
+          return new Response();
+        },
+      });
+      await sdk.saveFilterRaw(valid, { body });
     },
   );
 
