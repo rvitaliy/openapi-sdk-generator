@@ -70,7 +70,7 @@ fn decode_empty_statuses_and_preserve_unicode_error_literals() {
         decode(304, b"unexpected"),
         Err(OutcomeDecodeError::UnexpectedBody(304))
     ));
-    for label in ["é", "ü", "日本"] {
+    for label in ["é", "ü", "日本", "ü-x", "ö-x", "x-ü", "x"] {
         let bytes = serde_json::to_vec(label).unwrap();
         let Outcome::Status422(value) = decode(422, &bytes).unwrap() else {
             panic!("expected a typed error");

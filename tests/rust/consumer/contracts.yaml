@@ -29,7 +29,7 @@ paths:
           description: Unsupported filter
           content:
             application/json:
-              schema: { type: string, enum: [é, ü, 日本] }
+              schema: { type: string, enum: [é, ü, 日本, ü-x, ö-x, x-ü, x] }
   /batches:
     post:
       operationId: sendBatch

@@ -140,7 +140,7 @@ The generator SHALL resolve supported local schemas for selected Rust operations
 - **WHEN** a caller selects a GET with literal dots, string query parameters and a list of objects
 - **THEN** request construction preserves the origin and path, escapes query values and omits absent parameters
 - **AND** the response decoder respects keyword fields and enum spellings while rejecting unknown variants
-- **AND** string literals without ASCII letters or digits use distinct Rust variant names derived from their Unicode code points
+- **AND** string literals containing non-ASCII characters or lacking letters and digits use distinct Rust variant names derived from their full sequence of Unicode code points
 
 #### Scenario: SDK-SCN-018 Prepare a reusable JSON batch
 

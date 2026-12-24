@@ -18,6 +18,14 @@ export function rustString(value: string) {
 }
 
 export function variantName(value: string) {
+  // Encode the whole spelling so both the characters and their positions survive.
+  if (/\P{ASCII}/u.test(value) || !/[A-Za-z0-9]/u.test(value)) {
+    const points = Array.from(
+      value,
+      (char) => 'U' + char.codePointAt(0)!.toString(16).toUpperCase(),
+    );
+    return 'Value' + points.join('');
+  }
   const name = value
     .split(/[^A-Za-z0-9]+/u)
     .map(
@@ -26,14 +34,6 @@ export function variantName(value: string) {
         (word === word.toUpperCase() ? word.slice(1).toLowerCase() : word.slice(1)),
     )
     .join('');
-  if (name === '') {
-    // Keep distinct wire spellings even when no ASCII word survives.
-    const points = Array.from(
-      value,
-      (char) => 'U' + char.codePointAt(0)!.toString(16).toUpperCase(),
-    );
-    return 'Value' + points.join('');
-  }
   if (name === 'Self') return 'ValueSelf';
   return /^\d/u.test(name) ? 'V' + name : name;
 }
