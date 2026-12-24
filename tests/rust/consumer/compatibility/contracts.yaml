@@ -1,0 +1,89 @@
+openapi: 3.1.0
+info: { title: Gallery, version: 1.0.0 }
+paths:
+  /palette:
+    post:
+      operationId: setPalette
+      requestBody:
+        required: true
+        content: &palette
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [colors]
+              properties:
+                colors:
+                  type: array
+                  items: { type: string, enum: [RED, red, GREEN] }
+      responses:
+        '200': { description: Saved palette, content: *palette }
+        '404': { description: Missing gallery }
+        '409':
+          description: Palette conflict
+          content:
+            application/json: { schema: { type: string } }
+            text/plain: { schema: { type: string } }
+        '422':
+          description: Insufficient contrast
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [contrast]
+                properties:
+                  contrast: { type: number }
+  /swatches:
+    post:
+      operationId: setSwatches
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [colors]
+              properties:
+                colors:
+                  type: array
+                  items: { type: string, anyOf: [{ const: RED }, { const: GREEN }] }
+      responses:
+        '200':
+          description: Saved swatches
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [colors]
+                properties:
+                  colors:
+                    type: array
+                    items: { type: string, oneOf: [{ const: RED }, { const: red }] }
+  /events:
+    get:
+      operationId: readEvents
+      responses:
+        '200':
+          description: Current selection
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [selected]
+                properties:
+                  selected:
+                    oneOf:
+                      - { type: 'null' }
+                      - allOf:
+                          - type: object
+                            additionalProperties: false
+                            required: [event]
+                            properties:
+                              event: { type: string }
+                          - oneOf:
+                              - properties: { event: { const: start } }
+                              - properties: { event: { const: stop } }

@@ -19,7 +19,8 @@ export type RustOperation = {
 export type RustOptions = {
   readonly output?: string;
   readonly operations?: Readonly<Record<string, RustOperation>>;
-  readonly transport?: 'reqwest' | 'external';
+  readonly transport?: 'reqwest' | 'portable' | 'ureq' | 'external';
+  readonly validation?: 'shape' | 'strict';
   readonly headerSignatures?: Readonly<Record<string, string>>;
 };
 
@@ -87,13 +88,24 @@ export async function generateClient({
   const enabled = [...new Set(integrations)]
     .filter((name): name is Integration => name === 'tanstack-query' || name === 'msw')
     .sort();
-  const { document, operations, schemas } = await readContract(input);
+  // Combined generation still needs every TypeScript operation. An external
+  // lookup can also depend on a route not emitted by this invocation.
+  let selected: Set<string> | undefined;
+  if (target === 'rust' && rust?.operations !== undefined) {
+    selected = new Set(Object.keys(rust.operations));
+    for (const { lookupOf, absentLookupOf } of Object.values(rust.operations)) {
+      if (lookupOf !== undefined) selected.add(lookupOf);
+      if (absentLookupOf !== undefined) selected.add(absentLookupOf);
+    }
+  }
+  const { document, operations, schemas } = await readContract(input, selected);
   const discriminatedOperations = new Set(discriminatedResponseProjectionOperations);
   for (const id of discriminatedOperations) {
     if (operations.some((operation) => operation.id === id) === false)
       throw new Error(`Unknown operation for discriminated response projection: ${id}`);
   }
-  const rustSource = target === 'typescript' ? undefined : renderRust(operations, rust ?? {});
+  const rustSource =
+    target === 'typescript' ? undefined : renderRust(operations, rust ?? {}, schemas);
   if (target !== 'rust')
     await publishClient(tsDir, { check, sourceOnly }, async (staging) => {
       await writeClient(

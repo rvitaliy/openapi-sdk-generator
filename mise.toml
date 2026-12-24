@@ -1,13 +1,17 @@
 [settings]
 npm.package_manager = "pnpm"
 
+[task_config]
+project_tools_only = true
+
 [tools]
 rust = "1.100.1"
 node = "26.15.1"
 pnpm = "12.30.1"
-actionlint = "1.7.12"
+arbitre = "3.1.0"
+shellcheck = "0.12.0"
 "npm:@fission-ai/openspec" = "2.4.2"
-"npm:oxfmt" = "0.82.0"
+"npm:oxfmt" = "0.84.0"
 "npm:oxlint" = "1.99.0"
 
 [env]
@@ -24,6 +28,17 @@ run = "pnpm run build"
 [tasks.test]
 description = "Run the generator and isolated consumer tests"
 run = "pnpm run test"
+
+[tasks.test-randomized]
+description = "Check for order-dependent tests and print the replay seed"
+run = 'pnpm exec node --test --test-randomize "tests/**/*.test.ts"'
+
+[tasks.workflow-check]
+description = "Check workflows, Dependabot and shell scripts offline"
+run = [
+  "arbitre --no-online --strict-exit",
+  "shellcheck tests/rust/consumer/test.sh",
+]
 
 [tasks.lint]
 description = "Lint the source and tests"
@@ -52,7 +67,7 @@ run = "gh actions-lock --verify --fail-on-warning"
 [tasks.verify]
 description = "Check workflows, formatting, types, specification, tests and build"
 run = [
-  "actionlint",
+  "mise run workflow-check",
   "mise run fmt-check",
   "mise run lint",
   "mise run typecheck",

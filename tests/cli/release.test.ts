@@ -131,20 +131,32 @@ void test('the read-only confirmation checks both the download and npm provenanc
   assert.doesNotMatch(JSON.stringify(confirm.steps), /npm publish|actions\/checkout/u);
 });
 
-// SDK-SCN-012
-void test('CI and release verification check locked actions before installing build tools', () => {
+// SDK-SCN-012, SDK-SCN-032
+void test('CI and release verification check locked actions and pin the same build tools', () => {
   const workflows = new URL('../../.github/workflows/', import.meta.url);
   const lock = parse(readFileSync(new URL('actions.lock', workflows), 'utf8'));
+  const toolchains = [];
   for (const file of ['ci.yml', 'publish.yml']) {
     const workflow = parse(readFileSync(new URL(file, workflows), 'utf8'));
-    const steps: { run?: string; uses?: string; 'continue-on-error'?: boolean }[] =
-      workflow.jobs.verify.steps;
+    const steps: {
+      run?: string;
+      uses?: string;
+      with?: { version: string; sha256: string };
+      'continue-on-error'?: boolean;
+    }[] = workflow.jobs.verify.steps;
     const check = steps.findIndex((step) =>
       step.run?.split('\n').includes('gh actions-lock --verify --fail-on-warning'),
     );
     const setup = steps.findIndex((step) => step.uses?.startsWith('jdx/mise-action@'));
     assert.ok(check >= 0 && check < setup, file);
     assert.equal(steps[check]?.['continue-on-error'], undefined);
-    assert.ok(lock.workflows[`.github/workflows/${file}`]?.length > 0, file);
+    const mise = steps[setup];
+    assert.ok(mise?.uses && mise.with, file);
+    assert.equal(mise['continue-on-error'], undefined);
+    assert.ok(lock.workflows[`.github/workflows/${file}`]?.includes(mise.uses), file);
+    assert.match(mise.with.version, /^\d{4}\.\d+\.\d+$/u, file);
+    assert.match(mise.with.sha256, /^[0-9a-f]{64}$/u, file);
+    toolchains.push({ runner: workflow.jobs.verify['runs-on'], mise });
   }
+  assert.deepEqual(toolchains[0], toolchains[1]);
 });

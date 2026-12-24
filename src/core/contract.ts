@@ -486,6 +486,7 @@ function collectOperations(
   document: OpenApiDocument,
   checkSchema: CheckSchema,
   schemas: SchemaComponents,
+  selected?: ReadonlySet<string>,
 ): Operation[] {
   const names = new Set(['index', ...[...runtimeExports].map((name) => name.toLowerCase())]);
   const operations: Operation[] = [];
@@ -493,12 +494,15 @@ function collectOperations(
     if (path.startsWith('x-') === true) continue;
     const pathItem = document.paths[path];
     const pathPointer = pointer('#/paths', path);
+    const include = (id: string | undefined) =>
+      selected === undefined || (id !== undefined && selected.has(id));
     const firstOperation =
       isRecord(pathItem) === true
-        ? httpMethods
+        ? [...httpMethods, 'connect', 'track']
             .map((method) => operationName(pathItem[method]))
-            .find((candidate) => candidate !== undefined)
+            .find((candidate) => candidate !== undefined && include(candidate))
         : undefined;
+    if (selected !== undefined && firstOperation === undefined) continue;
     if (
       path.startsWith('/') === false ||
       path.startsWith('//') === true ||
@@ -510,7 +514,7 @@ function collectOperations(
       fail(`Unsupported path item ${path}`, pathPointer, firstOperation);
     if (isRecord(pathItem) === false) fail('Expected a path item', pathPointer);
     for (const method of ['connect', 'trace', 'track']) {
-      if (Object.hasOwn(pathItem, method) === true) {
+      if (Object.hasOwn(pathItem, method) === true && include(operationName(pathItem[method]))) {
         fail(
           `Fetch does not permit method ${method.toUpperCase()}`,
           pointer(pathPointer, method),
@@ -520,15 +524,15 @@ function collectOperations(
     }
     checkFields(
       pathItem,
-      ['summary', 'description', 'servers', 'parameters', ...httpMethods],
+      ['summary', 'description', 'servers', 'parameters', ...httpMethods, 'connect', 'track'],
       pathPointer,
       firstOperation,
     );
     for (const method of httpMethods) {
       const operation = pathItem[method];
-      if (operation === undefined) continue;
-      const location = pointer(pathPointer, method);
       const operationId = operationName(operation);
+      if (operation === undefined || !include(operationId)) continue;
+      const location = pointer(pathPointer, method);
       const id = operationId;
       checkFields(
         operation,
@@ -646,7 +650,7 @@ function orderedDocument(
   return ordered;
 }
 
-export async function readContract(input: string) {
+export async function readContract(input: string, selected?: ReadonlySet<string>) {
   const parsed = orderedDocument(parse(await readFile(input, 'utf8')) as unknown);
   if (
     isRecord(parsed) === false ||
@@ -675,7 +679,8 @@ export async function readContract(input: string) {
   };
   const schemas: Record<string, Schema> = Object.create(null);
   const checkSchema = createSchemaProfile(document, schemas);
-  const operations = collectOperations(document, checkSchema, schemas);
-  readSchemas(document, checkSchema, schemas);
+  const operations = collectOperations(document, checkSchema, schemas, selected);
+  // The profile checker has already collected every reachable component.
+  if (selected === undefined) readSchemas(document, checkSchema, schemas);
   return { document, operations, schemas };
 }
